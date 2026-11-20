@@ -29,15 +29,24 @@ class KayumarsNotificationListener : NotificationListenerService() {
     private fun rebuildCounts() {
         try {
             val active = activeNotifications
-            val next = HashMap<String, Int>()
+            val samples = ArrayList<BadgeNotification>(active?.size ?: 0)
             if (active != null) {
                 for (sbn in active) {
-                    if (sbn == null || sbn.isOngoing) continue
-                    val pkg = sbn.packageName ?: continue
-                    if (pkg.isEmpty()) continue
-                    next[pkg] = (next[pkg] ?: 0) + 1
+                    if (sbn == null) continue
+                    val n = sbn.notification
+                    samples.add(
+                        BadgeNotification(
+                            pkg = sbn.packageName,
+                            number = n?.number ?: 0,
+                            ongoing = sbn.isOngoing,
+                            groupSummary = n?.let {
+                                it.flags and android.app.Notification.FLAG_GROUP_SUMMARY != 0
+                            } ?: false
+                        )
+                    )
                 }
             }
+            val next = computeBadgeCounts(samples)
             counts.clear()
             counts.putAll(next)
             listener?.onBadgesUpdated()

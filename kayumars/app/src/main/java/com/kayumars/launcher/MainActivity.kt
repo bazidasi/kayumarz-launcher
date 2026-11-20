@@ -1013,7 +1013,7 @@ class MainActivity : AppCompatActivity() {
         when {
             dragHoverDock && !dragIsFolder && pkg != null -> if (!dragFromDock) {
                 layoutState.removeAppFromHome(pkg)
-                layoutState.addToDock(pkg, dockCapacity)
+                layoutState.addToDock(pkg, dockCapacity, getPageCapacity())
             }
             dragHoverSlotPos >= 0 -> when {
                 dragFromDock && pkg != null -> {

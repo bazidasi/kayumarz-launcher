@@ -268,11 +268,11 @@ class IosLayoutState {
         dst.add(src.removeAt(fromPos))
     }
 
-    fun addToDock(pkg: String, maxDock: Int) {
+    fun addToDock(pkg: String, maxDock: Int, pageCapacity: Int) {
         if (pkg.isEmpty() || dock.contains(pkg)) return
         if (dock.size >= maxDock && dock.isNotEmpty()) {
             val bumped = dock.removeAt(dock.lastIndex)
-            placeOnFirstFreePage(bumped, 24, false)
+            placeOnFirstFreePage(bumped, pageCapacity, false)
         }
         dock.add(pkg)
     }

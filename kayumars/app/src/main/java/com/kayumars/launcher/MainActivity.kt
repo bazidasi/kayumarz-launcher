@@ -166,6 +166,12 @@ class MainActivity : AppCompatActivity() {
     private var dragHoverSlotPos = -1
     private var dragHoverDock = false
     private var edgeSwitchDir = 0
+    // Rebuild re-entrancy: removeAllViews() dispatches a synchronous ACTION_CANCEL,
+    // so a listener must never tear the pager down while a teardown is in progress.
+    private var pagerRebuildInProgress = false
+    private var pendingPagerRebuildIdx = NO_PENDING_REBUILD
+    // Entering edit mode mid-drag must not detach the dragged cell (touch target).
+    private var deferredEditModeRebuild = false
 
     private val uiHandler = Handler(Looper.getMainLooper())
     // Live clock TextViews with their formats; refreshed in place on TIME_TICK (no rebuild).
@@ -558,6 +564,28 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun rebuildVirtualPager(targetVirtualIdx: Int) {
+        // Rebuilding detaches every page; ViewGroup.removeAllViews() dispatches a
+        // synchronous ACTION_CANCEL to the dragged cell first. If that cancel path
+        // (or any other listener) asked for another rebuild, running it now would
+        // interleave with the in-flight teardown and leave null children behind.
+        if (pagerRebuildInProgress) {
+            pendingPagerRebuildIdx = targetVirtualIdx
+            return
+        }
+        pagerRebuildInProgress = true
+        try {
+            rebuildVirtualPagerNow(targetVirtualIdx)
+        } finally {
+            pagerRebuildInProgress = false
+        }
+        val pending = pendingPagerRebuildIdx
+        if (pending != NO_PENDING_REBUILD) {
+            pendingPagerRebuildIdx = NO_PENDING_REBUILD
+            rebuildVirtualPager(pending)
+        }
+    }
+
+    private fun rebuildVirtualPagerNow(targetVirtualIdx: Int) {
         virtualPages.clear()
         clockBindings.clear()
         binding.homePager.removeAllViews()
@@ -965,9 +993,16 @@ class MainActivity : AppCompatActivity() {
                         }
                     }
                 }
-                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                MotionEvent.ACTION_UP -> {
                     lpRunner?.let { uiHandler.removeCallbacks(it) }
                     if (isDraggingItem) { handleDragMoveOrUp(ev); return@setOnTouchListener true }
+                    if (longTriggered) return@setOnTouchListener true
+                }
+                MotionEvent.ACTION_CANCEL -> {
+                    lpRunner?.let { uiHandler.removeCallbacks(it) }
+                    // A cancel means the gesture was taken away (e.g. the cell was
+                    // detached by a rebuild), not that the user dropped the item.
+                    if (isDraggingItem) { cancelCellDrag(); return@setOnTouchListener true }
                     if (longTriggered) return@setOnTouchListener true
                 }
             }
@@ -1007,6 +1042,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun handleDragMoveOrUp(ev: MotionEvent) {
         if (!isDraggingItem) return
+        if (ev.actionMasked == MotionEvent.ACTION_CANCEL) { cancelCellDrag(); return }
         val rawX = ev.rawX; val rawY = ev.rawY
         if (ev.actionMasked == MotionEvent.ACTION_MOVE) {
             positionDragSnapshot(rawX, rawY)
@@ -1045,7 +1081,24 @@ class MainActivity : AppCompatActivity() {
         }
         layoutState.save(prefs)
         isDraggingItem = false
+        deferredEditModeRebuild = false
         rebuildVirtualPager(currentVirtualIndex)
+    }
+
+    /** Abandons the in-flight drag without applying a drop. */
+    private fun cancelCellDrag() {
+        uiHandler.removeCallbacks(folderMergeTrigger)
+        uiHandler.removeCallbacks(edgePageSwitchRunnable)
+        edgeSwitchDir = 0
+        dragHoverSlotPos = -1
+        dragHoverDock = false
+        binding.dragDropRing.visibility = View.GONE
+        binding.dragSnapshotView.visibility = View.GONE
+        isDraggingItem = false
+        if (deferredEditModeRebuild) {
+            deferredEditModeRebuild = false
+            rebuildVirtualPager(currentVirtualIndex)
+        }
     }
 
     private fun evaluateDragTargets(rawX: Float, rawY: Float) {
@@ -1123,6 +1176,12 @@ class MainActivity : AppCompatActivity() {
         binding.homePager.interceptEnabled = !enabled
         binding.editModeBar.visibility = if (enabled) View.VISIBLE else View.GONE
         if (!enabled) cancelJiggleAnimations()
+        if (isDraggingItem) {
+            // Rebuilding now would detach the cell that owns the touch stream.
+            // The drop/cancel path renders edit mode once the gesture ends.
+            deferredEditModeRebuild = true
+            return
+        }
         rebuildVirtualPager(currentVirtualIndex)
     }
 
@@ -2403,6 +2462,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     companion object {
+        private const val NO_PENDING_REBUILD = -1
         private const val PREFS_NAME = "kayumars_prefs"
         private const val PREF_THEME = "theme_mode"
         private const val PREF_ICON_SHAPE = "icon_shape"

@@ -69,6 +69,7 @@ import com.kayumars.launcher.notify.KayumarsNotificationListener
 import com.kayumars.launcher.pkg.AppIndexer
 import com.kayumars.launcher.pkg.AppMetadataHelper
 import com.kayumars.launcher.pkg.PackageChangeReceiver
+import com.kayumars.launcher.pkg.PackageEventCoalescer
 import com.kayumars.launcher.service.KayumarsLockService
 import com.kayumars.launcher.ui.BackdropBlur
 import com.kayumars.launcher.ui.IconCache
@@ -186,6 +187,14 @@ class MainActivity : AppCompatActivity() {
     private var packageReceiver: PackageChangeReceiver? = null
     private var timeTickReceiver: BroadcastReceiver? = null
     private var receiversRegistered = false
+    // Package broadcasts arrive in bursts (store updates); one scan per burst.
+    private val pendingPackageEvents = PackageEventCoalescer()
+    private val packageScanRunnable = Runnable {
+        val changed = pendingPackageEvents.drain()
+        if (changed.isEmpty()) return@Runnable
+        changed.forEach { iconCache.invalidate(it) }
+        scanInstalledApps(true)
+    }
     private var motionDebug: MotionDebug? = null
     private var backInvokedMotion: BackInvokedMotion? = null
     private var appWidgetManager: AppWidgetManager? = null
@@ -2284,10 +2293,11 @@ class MainActivity : AppCompatActivity() {
     private fun registerDynamicReceivers() {
         if (receiversRegistered) return
         packageReceiver = PackageChangeReceiver { pkg ->
-            iconCache.invalidate(pkg)
-            // Full rescan + UI rebuild on the main thread (scanAsync callback), so installs
-            // and uninstalls refresh the app list while the launcher is alive.
-            scanInstalledApps(true)
+            // Coalesce: invalidate only the packages seen in this window and run
+            // a single rescan + UI rebuild after the burst goes quiet.
+            pendingPackageEvents.record(pkg)
+            uiHandler.removeCallbacks(packageScanRunnable)
+            uiHandler.postDelayed(packageScanRunnable, PACKAGE_EVENT_DEBOUNCE_MS)
         }
         val pf = IntentFilter().apply {
             addAction(Intent.ACTION_PACKAGE_ADDED); addAction(Intent.ACTION_PACKAGE_REMOVED)
@@ -2307,6 +2317,8 @@ class MainActivity : AppCompatActivity() {
 
     private fun unregisterDynamicReceivers() {
         if (!receiversRegistered) return
+        uiHandler.removeCallbacks(packageScanRunnable)
+        pendingPackageEvents.drain()
         try { unregisterReceiver(packageReceiver) } catch (_: Exception) {}
         try { unregisterReceiver(timeTickReceiver) } catch (_: Exception) {}
         receiversRegistered = false
@@ -2408,6 +2420,7 @@ class MainActivity : AppCompatActivity() {
         private const val REQ_ROLE_HOME = 1001
         private const val REQ_BIND_APPWIDGET = 1002
         private const val APPWIDGET_HOST_ID = 0x4B4159
+        private const val PACKAGE_EVENT_DEBOUNCE_MS = 600L
 
         private const val ROW_TYPE_HEADER = 0
         private const val ROW_TYPE_TOP_HIT = 1

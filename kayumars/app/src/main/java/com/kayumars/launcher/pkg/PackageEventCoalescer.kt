@@ -13,6 +13,8 @@ internal class PackageEventCoalescer {
         synchronized(pending) { pending.add(pkg) }
     }
 
+    fun isEmpty(): Boolean = synchronized(pending) { pending.isEmpty() }
+
     /** Returns the packages collected since the last drain and clears them. */
     fun drain(): Set<String> = synchronized(pending) {
         val out = pending.toSet()

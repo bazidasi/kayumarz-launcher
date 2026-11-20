@@ -25,4 +25,16 @@ class PackageEventCoalescerTest {
         c.drain()
         assertTrue(c.drain().isEmpty())
     }
+
+    @Test
+    fun windowStartsEmptyAndClosesWhenDrained() {
+        val c = PackageEventCoalescer()
+        assertTrue(c.isEmpty())
+        c.record("com.a")
+        assertTrue(!c.isEmpty())
+        c.record("com.b")
+        assertTrue(!c.isEmpty())
+        c.drain()
+        assertTrue(c.isEmpty())
+    }
 }

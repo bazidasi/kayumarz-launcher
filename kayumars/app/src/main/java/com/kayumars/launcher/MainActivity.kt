@@ -25,9 +25,11 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.provider.Settings
 import android.text.Editable
 import android.text.TextWatcher
+import android.util.Log
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
@@ -196,9 +198,11 @@ class MainActivity : AppCompatActivity() {
     private var receiversRegistered = false
     // Package broadcasts arrive in bursts (store updates); one scan per burst.
     private val pendingPackageEvents = PackageEventCoalescer()
+    private var packageWindowOpenedAt = 0L
     private val packageScanRunnable = Runnable {
         val changed = pendingPackageEvents.drain()
         if (changed.isEmpty()) return@Runnable
+        Log.d(TAG_SCAN, "coalescer flush: ${changed.size} packages after ${SystemClock.elapsedRealtime() - packageWindowOpenedAt} ms")
         changed.forEach { iconCache.invalidate(it) }
         scanInstalledApps(true)
     }
@@ -2360,6 +2364,10 @@ class MainActivity : AppCompatActivity() {
         packageReceiver = PackageChangeReceiver { pkg ->
             // Coalesce: invalidate only the packages seen in this window and run
             // a single rescan + UI rebuild after the burst goes quiet.
+            if (pendingPackageEvents.isEmpty()) {
+                packageWindowOpenedAt = SystemClock.elapsedRealtime()
+                Log.d(TAG_SCAN, "coalescer window open")
+            }
             pendingPackageEvents.record(pkg)
             uiHandler.removeCallbacks(packageScanRunnable)
             uiHandler.postDelayed(packageScanRunnable, PACKAGE_EVENT_DEBOUNCE_MS)
@@ -2462,6 +2470,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     companion object {
+        private const val TAG_SCAN = "KayumarsScan"
         private const val NO_PENDING_REBUILD = -1
         private const val PREFS_NAME = "kayumars_prefs"
         private const val PREF_THEME = "theme_mode"

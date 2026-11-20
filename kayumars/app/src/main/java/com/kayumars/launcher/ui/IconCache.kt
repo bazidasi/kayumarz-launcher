@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffXfermode
@@ -78,7 +79,9 @@ class IconCache(private val context: Context) {
             val bmp = mutex.withLock {
                 // Double-check: another request may have finished while we queued.
                 memCache.get(key)?.let { return@withLock it }
-                val diskFile = File(diskDir, "$packageName-$shapeSnapshot-$size.png")
+                // m2 suffix: mask implementation revision, so unmasked PNGs written by
+                // earlier builds are never reused (isStale only checks package updates).
+                val diskFile = File(diskDir, "$packageName-$shapeSnapshot-$size-m2.png")
                 val fromDisk = if (diskFile.exists() && !isStale(packageName, diskFile)) {
                     BitmapFactory.decodeFile(diskFile.absolutePath)
                 } else null
@@ -154,27 +157,23 @@ class IconCache(private val context: Context) {
     }
 
     private fun mask(canvas: Canvas, size: Int, shapeSnapshot: String) {
+        if (shapeSnapshot == "system") return
+        // Compose a white silhouette offscreen and blend it with DST_IN. Drawing the
+        // silhouette straight onto the icon canvas with an xfermode Paint is a no-op
+        // on some API 28 devices (verified: corners stayed opaque), while drawBitmap
+        // with the same xfermode masks correctly.
+        val maskBmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val maskCanvas = Canvas(maskBmp)
+        val shapePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
         when (shapeSnapshot) {
-            "system" -> return
-            "circle" -> {
-                val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN)
-                }
-                canvas.drawCircle(size / 2f, size / 2f, size / 2f, paint)
-            }
-            "rounded_square" -> {
-                val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN)
-                }
-                canvas.drawRoundRect(0f, 0f, size.toFloat(), size.toFloat(), size * 0.16f, size * 0.16f, paint)
-            }
-            else -> {
-                val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN)
-                }
-                canvas.drawPath(Squircle.path(size.toFloat()), paint)
-            }
+            "circle" -> maskCanvas.drawCircle(size / 2f, size / 2f, size / 2f, shapePaint)
+            "rounded_square" ->
+                maskCanvas.drawRoundRect(0f, 0f, size.toFloat(), size.toFloat(), size * 0.16f, size * 0.16f, shapePaint)
+            else -> maskCanvas.drawPath(Squircle.path(size.toFloat()), shapePaint)
         }
+        val blend = Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN) }
+        canvas.drawBitmap(maskBmp, 0f, 0f, blend)
+        maskBmp.recycle()
     }
 
     private fun saveToDisk(file: File, bitmap: Bitmap) {

@@ -2,6 +2,7 @@ package com.kayumars.launcher.ui
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.PorterDuff
@@ -12,10 +13,14 @@ import android.graphics.drawable.Drawable
 import android.util.LruCache
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Two-level icon cache that also normalises the silhouette.
@@ -23,58 +28,69 @@ import java.io.FileOutputStream
  * Every icon is flattened (adaptive fg over bg) and masked with the iOS
  * continuous-corner squircle before it reaches a view, so a circle-masked
  * Chrome and a square legacy icon render with the same shape everywhere.
- * Masked bitmaps are cached in memory and on disk, keyed by shape.
+ * Masked bitmaps are cached in memory and on disk, keyed by shape and pixel size.
  */
 class IconCache(private val context: Context) {
-    private val scope = CoroutineScope(Dispatchers.IO)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     // v2: bitmaps are masked here, so pre-mask files from older builds must not
     // be reused (they were clipped by the view outline instead).
     private val diskDir = File(context.cacheDir, "icons_v2").apply { mkdirs() }
 
     init {
-        File(context.cacheDir, "icons").deleteRecursively()
+        // Legacy cache cleanup must not stall the first frame.
+        scope.launch { File(context.cacheDir, "icons").deleteRecursively() }
     }
 
     @Volatile
     private var shape = "squircle"
 
-    // Memory cache sized to ~8MB (approx 128 icons @ 64KB each)
-    private val memCache = object : LruCache<String, Bitmap>(160) {
+    // Memory cache budgeted by real bitmap bytes (~8 MB; a 192 px ARGB icon is ~144 KB).
+    private val memCache = object : LruCache<String, Bitmap>(8 * 1024) {
         override fun sizeOf(key: String, bitmap: Bitmap): Int {
-            return 1
+            return (bitmap.allocationByteCount / 1024).coerceAtLeast(1)
         }
     }
+
+    // Per-key single flight: concurrent requests for one icon share one decode/write.
+    private val keyLocks = ConcurrentHashMap<String, Mutex>()
 
     fun setShape(shape: String) {
         if (this.shape == shape) return
         this.shape = shape
         memCache.evictAll()
+        keyLocks.clear()
     }
 
     fun loadIconAsync(packageName: String, onLoaded: (Bitmap) -> Unit) {
-        val key = "$packageName@$shape"
-        val cached = memCache.get(key)
-        if (cached != null) {
-            onLoaded(cached)
+        // Capture the shape and pixel size once: they are part of the memory key,
+        // the disk filename, and the masking, so a concurrent setShape/density
+        // change cannot mix generations.
+        val shapeSnapshot = shape
+        val size = iconSizePx()
+        val key = "$packageName@$shapeSnapshot@$size"
+        memCache.get(key)?.let {
+            onLoaded(it)
             return
         }
 
         scope.launch {
-            val diskFile = File(diskDir, "$packageName-$shape.png")
-            if (diskFile.exists() && !isStale(packageName, diskFile)) {
-                val bmp = android.graphics.BitmapFactory.decodeFile(diskFile.absolutePath)
-                if (bmp != null) {
-                    memCache.put(key, bmp)
-                    withContext(Dispatchers.Main) { onLoaded(bmp) }
-                    return@launch
+            val mutex = keyLocks.getOrPut(key) { Mutex() }
+            val bmp = mutex.withLock {
+                // Double-check: another request may have finished while we queued.
+                memCache.get(key)?.let { return@withLock it }
+                val diskFile = File(diskDir, "$packageName-$shapeSnapshot-$size.png")
+                val fromDisk = if (diskFile.exists() && !isStale(packageName, diskFile)) {
+                    BitmapFactory.decodeFile(diskFile.absolutePath)
+                } else null
+                val resolved = fromDisk ?: extractAppIcon(packageName, size, shapeSnapshot)
+                if (resolved != null) {
+                    memCache.put(key, resolved)
+                    if (fromDisk == null) saveToDisk(diskFile, resolved)
                 }
+                resolved
             }
-
-            val resolvedBmp = extractAppIcon(packageName)
-            if (resolvedBmp != null) {
-                memCache.put(key, resolvedBmp)
-                saveToDisk(diskFile, resolvedBmp)
-                withContext(Dispatchers.Main) { onLoaded(resolvedBmp) }
+            if (bmp != null) {
+                withContext(Dispatchers.Main) { onLoaded(bmp) }
             }
         }
     }
@@ -82,10 +98,14 @@ class IconCache(private val context: Context) {
     fun invalidate(packageName: String) {
         val keys = memCache.snapshot().keys.filter { it.startsWith("$packageName@") }
         keys.forEach { memCache.remove(it) }
+        keyLocks.keys.filter { it.startsWith("$packageName@") }.forEach { keyLocks.remove(it) }
         diskDir.listFiles()?.forEach {
             if (it.name.startsWith("$packageName-")) it.delete()
         }
     }
+
+    private fun iconSizePx(): Int =
+        (context.resources.displayMetrics.density * 72f).toInt().coerceIn(96, 216)
 
     private fun isStale(packageName: String, diskFile: File): Boolean {
         return try {
@@ -96,15 +116,14 @@ class IconCache(private val context: Context) {
         }
     }
 
-    private fun extractAppIcon(packageName: String): Bitmap? {
+    private fun extractAppIcon(packageName: String, size: Int, shapeSnapshot: String): Bitmap? {
         return try {
             val drawable = context.packageManager.getApplicationIcon(packageName)
-            val size = (context.resources.displayMetrics.density * 72f).toInt().coerceIn(96, 216)
             val out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
             val canvas = Canvas(out)
             val content = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
             val cc = Canvas(content)
-            if (drawable is AdaptiveIconDrawable && shape != "system") {
+            if (drawable is AdaptiveIconDrawable && shapeSnapshot != "system") {
                 // Draw the layers ourselves: AdaptiveIconDrawable.draw() applies the
                 // OEM mask, which is why Chrome read as a circle and Files as a square.
                 val bg = drawable.background
@@ -127,15 +146,15 @@ class IconCache(private val context: Context) {
             }
             canvas.drawBitmap(content, 0f, 0f, null)
             content.recycle()
-            mask(canvas, size)
+            mask(canvas, size, shapeSnapshot)
             out
         } catch (_: Exception) {
             null
         }
     }
 
-    private fun mask(canvas: Canvas, size: Int) {
-        when (shape) {
+    private fun mask(canvas: Canvas, size: Int, shapeSnapshot: String) {
+        when (shapeSnapshot) {
             "system" -> return
             "circle" -> {
                 val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {

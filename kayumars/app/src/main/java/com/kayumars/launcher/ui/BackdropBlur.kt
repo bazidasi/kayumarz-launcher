@@ -8,6 +8,7 @@ import android.graphics.Shader
 import android.os.Build
 import android.view.View
 import android.widget.ImageView
+import com.kayumars.launcher.ui.motion.BlurGate
 import kotlin.math.max
 
 /**
@@ -21,6 +22,9 @@ import kotlin.math.max
  *
  * Callers only need [show] / [hide]; overlapping overlays are balanced by the
  * owner (MainActivity.refreshBackdrop), not here.
+ *
+ * [show] is gated by [BlurGate] (user preference, battery saver, low-RAM). It
+ * returns false when no blur was applied so the caller can keep the dim scrim.
  */
 class BackdropBlur(
     private val activity: Activity,
@@ -29,22 +33,28 @@ class BackdropBlur(
 ) {
     private var active = false
 
-    fun show() {
-        if (active) return
+    /** @return true when a blur (RenderEffect or snapshot) is showing. */
+    fun show(): Boolean {
+        if (!BlurGate.isBlurAllowed(activity)) {
+            hide()
+            return false
+        }
+        if (active) return true
         active = true
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             val radius = 22f * activity.resources.displayMetrics.density
             source.setRenderEffect(RenderEffect.createBlurEffect(radius, radius, Shader.TileMode.CLAMP))
-            return
+            return true
         }
         val snapshot = captureAndBlur()
         if (snapshot == null) {
             active = false
-            return
+            return false
         }
         target.setImageBitmap(snapshot)
         target.visibility = View.VISIBLE
         source.visibility = View.INVISIBLE
+        return true
     }
 
     fun hide() {

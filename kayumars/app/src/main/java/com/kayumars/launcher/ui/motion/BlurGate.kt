@@ -40,7 +40,16 @@ object BlurGate {
 
     @JvmStatic
     fun isBlurAllowed(context: Context): Boolean {
-        return isUserBlurEnabled(context) && !MotionSpec.isPowerSaveMode(context)
+        return isUserBlurEnabled(context) &&
+            !MotionSpec.isPowerSaveMode(context) &&
+            !isLowRamDevice(context)
+    }
+
+    private fun isLowRamDevice(context: Context): Boolean = try {
+        val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+        am?.isLowRamDevice == true
+    } catch (_: Exception) {
+        false
     }
 
     @JvmStatic

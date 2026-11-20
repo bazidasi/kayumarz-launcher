@@ -74,6 +74,7 @@ import com.kayumars.launcher.service.KayumarsLockService
 import com.kayumars.launcher.ui.BackdropBlur
 import com.kayumars.launcher.ui.IconCache
 import com.kayumars.launcher.ui.motion.BackInvokedMotion
+import com.kayumars.launcher.ui.motion.BlurGate
 import com.kayumars.launcher.ui.motion.MotionDebug
 import com.kayumars.launcher.ui.motion.MotionSpec
 import com.kayumars.launcher.ui.motion.SpringPreset
@@ -1371,9 +1372,11 @@ class MainActivity : AppCompatActivity() {
     private fun refreshBackdrop() {
         val anyOverlay = isSpotlightOpen || isFolderOpen || isContextMenuOpen ||
             isOverviewOpen || isWidgetPickerOpen
-        if (anyOverlay) backdropBlur.show() else backdropBlur.hide()
+        val blurred = if (anyOverlay) backdropBlur.show() else { backdropBlur.hide(); false }
+        // Keep the dim scrim when blur is gated off (pref, battery saver, low-RAM)
+        // or the snapshot fallback failed.
         binding.contextScrimOverlay.setBackgroundColor(
-            if (anyOverlay) Color.TRANSPARENT else getColor(R.color.scrim_dim_60)
+            if (blurred) Color.TRANSPARENT else getColor(R.color.scrim_dim_60)
         )
     }
 
@@ -1915,6 +1918,9 @@ class MainActivity : AppCompatActivity() {
         addSettingsSwitch(app, getString(R.string.show_icon_labels_title), null, showLabels) { checked ->
             showLabels = checked; prefs.edit().putBoolean(PREF_SHOW_LABELS, checked).apply()
             rebuildVirtualPager(currentVirtualIndex)
+        }
+        addSettingsSwitch(app, getString(R.string.blur_materials_title), null, BlurGate.isUserBlurEnabled(this)) { checked ->
+            BlurGate.setUserBlurEnabled(this, checked); refreshBackdrop()
         }
         addSettingsSlider(app, getString(R.string.wallpaper_dim_title, wallpaperDimPct), 40, wallpaperDimPct, isLast = true) { v, tv ->
             wallpaperDimPct = v; tv.text = getString(R.string.wallpaper_dim_title, v)

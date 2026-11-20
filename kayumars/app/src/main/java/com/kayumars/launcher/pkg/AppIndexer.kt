@@ -48,11 +48,15 @@ object AppIndexer {
 
         val myPackage = context.packageName
         val result = ArrayList<AppEntry>(resolved.size)
+        // One entry per package: packages exposing several launcher activities must not
+        // appear twice on home, in the library, or in the Rust index.
+        val seen = HashSet<String>(resolved.size)
 
         for (ri in resolved) {
             val pkg = ri.activityInfo.packageName
             // Skip the launcher itself
             if (pkg == myPackage) continue
+            if (!seen.add(pkg)) continue
 
             val label = ri.loadLabel(pm)?.toString() ?: pkg
             result.add(

@@ -102,10 +102,26 @@ object AppMetadataHelper {
 
     /**
      * Library buckets for every installed app, classified by the Rust core.
-     * Native unavailable -> empty map, and callers keep everything in OTHER.
+     * If the native core is unavailable or returns an incomplete map, the
+     * missing entries are classified by [AppClassifier] so a native failure
+     * degrades gracefully instead of dumping every app into OTHER.
      */
     @JvmStatic
-    fun classifyApps(apps: List<AppEntry>): Map<String, String> = Core.classifyApps(apps)
+    fun classifyApps(apps: List<AppEntry>): Map<String, String> {
+        if (apps.isEmpty()) return emptyMap()
+        val native = try {
+            Core.classifyApps(apps)
+        } catch (_: Throwable) {
+            emptyMap()
+        }
+        if (native.size >= apps.size) return native
+        val out = HashMap<String, String>(apps.size)
+        for (app in apps) {
+            out[app.pkg] = native[app.pkg]
+                ?: AppClassifier.classify(app.pkg, app.label, app.systemCategory)
+        }
+        return out
+    }
 
     @JvmStatic
     fun sampleWallpaperAccent(wallpaperDrawable: Drawable?, fallbackColor: Int): Int {

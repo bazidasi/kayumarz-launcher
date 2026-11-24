@@ -1,7 +1,7 @@
 //! UniFFI FFI boundary exporting the high-performance Rust core to Kotlin.
 
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock, Weak};
 use std::time::{Duration, Instant};
 use parking_lot::Mutex;
 
@@ -31,6 +31,9 @@ pub struct Kayumars {
     gesture_recognizer: Mutex<GestureRecognizer>,
     last_save: Mutex<Instant>,
     dirty: AtomicBool,
+    /// B10: at most one trailing debounce timer is in flight.
+    save_timer_pending: AtomicBool,
+    self_ref: OnceLock<Weak<Kayumars>>,
 }
 
 #[uniffi::export]
@@ -52,7 +55,7 @@ impl Kayumars {
         let history = Arc::new(HistoryTracker::from_data(loaded.history));
         let search_engine = Arc::new(SearchEngine::new());
 
-        Arc::new(Kayumars {
+        let this = Arc::new(Kayumars {
             index,
             history,
             search_engine,
@@ -61,7 +64,11 @@ impl Kayumars {
             gesture_recognizer: Mutex::new(GestureRecognizer::new(loaded_gestures)),
             last_save: Mutex::new(Instant::now()),
             dirty: AtomicBool::new(false),
-        })
+            save_timer_pending: AtomicBool::new(false),
+            self_ref: OnceLock::new(),
+        });
+        let _ = this.self_ref.set(Arc::downgrade(&this));
+        this
     }
 
     /// Processes a single Android MotionEvent snapshot in Rust and returns a decoupled command.
@@ -169,14 +176,40 @@ impl Kayumars {
 }
 
 impl Kayumars {
-    /// Debounces file disk writes by 2 seconds to avoid flash wear.
+    /// Debounces file disk writes to at most one per 2 seconds to avoid flash wear.
+    /// B10: a skipped call still schedules a trailing write, so the last mutation is
+    /// never dropped when the process dies without an `onPause`/`save_now`.
     fn debounced_save(&self) {
         let now = Instant::now();
         let mut last = self.last_save.lock();
-        if now.duration_since(*last) >= Duration::from_secs(2) {
+        let elapsed = now.duration_since(*last);
+        if elapsed >= SAVE_DEBOUNCE {
             *last = now;
             drop(last);
             self.save_now();
+            return;
         }
+        // One trailing timer is enough: it re-checks `dirty` when it fires.
+        if self.save_timer_pending.swap(true, Ordering::AcqRel) {
+            return;
+        }
+        let delay = SAVE_DEBOUNCE - elapsed;
+        drop(last);
+        let this = match self.self_ref.get().and_then(Weak::upgrade) {
+            Some(arc) => arc,
+            None => {
+                self.save_timer_pending.store(false, Ordering::Release);
+                return;
+            }
+        };
+        std::thread::spawn(move || {
+            std::thread::sleep(delay);
+            this.save_timer_pending.store(false, Ordering::Release);
+            if this.dirty.load(Ordering::Acquire) {
+                this.save_now();
+            }
+        });
     }
 }
+
+const SAVE_DEBOUNCE: Duration = Duration::from_secs(2);

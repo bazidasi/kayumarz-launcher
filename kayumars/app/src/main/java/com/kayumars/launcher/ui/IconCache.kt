@@ -22,6 +22,7 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
 import java.util.concurrent.ConcurrentHashMap
+import com.kayumars.launcher.pkg.AppIndexer
 
 /**
  * Two-level icon cache that also normalises the silhouette.
@@ -82,13 +83,16 @@ class IconCache(private val context: Context) {
                 // m2 suffix: mask implementation revision, so unmasked PNGs written by
                 // earlier builds are never reused (isStale only checks package updates).
                 val diskFile = File(diskDir, "$packageName-$shapeSnapshot-$size-m2.png")
-                val fromDisk = if (diskFile.exists() && !isStale(packageName, diskFile)) {
+                // Work-profile packages are not visible to this profile's PackageManager,
+                // so their staleness cannot be checked and they skip the disk cache.
+                val profileOnly = AppIndexer.isWorkProfileApp(packageName)
+                val fromDisk = if (!profileOnly && diskFile.exists() && !isStale(packageName, diskFile)) {
                     BitmapFactory.decodeFile(diskFile.absolutePath)
                 } else null
                 val resolved = fromDisk ?: extractAppIcon(packageName, size, shapeSnapshot)
                 if (resolved != null) {
                     memCache.put(key, resolved)
-                    if (fromDisk == null) saveToDisk(diskFile, resolved)
+                    if (fromDisk == null && !profileOnly) saveToDisk(diskFile, resolved)
                 }
                 resolved
             }
@@ -110,6 +114,17 @@ class IconCache(private val context: Context) {
     private fun iconSizePx(): Int =
         (context.resources.displayMetrics.density * 72f).toInt().coerceIn(96, 216)
 
+    private fun appIconDrawable(packageName: String): Drawable? {
+        // Personal profile first; work-profile packages are only reachable via the
+        // LauncherActivityInfo captured by the profile-aware scan.
+        return try {
+            context.packageManager.getApplicationIcon(packageName)
+        } catch (_: Exception) {
+            val info = AppIndexer.activityFor(packageName) ?: return null
+            info.getIcon(context.resources.displayMetrics.densityDpi)
+        }
+    }
+
     private fun isStale(packageName: String, diskFile: File): Boolean {
         return try {
             val updated = context.packageManager.getPackageInfo(packageName, 0).lastUpdateTime
@@ -121,7 +136,7 @@ class IconCache(private val context: Context) {
 
     private fun extractAppIcon(packageName: String, size: Int, shapeSnapshot: String): Bitmap? {
         return try {
-            val drawable = context.packageManager.getApplicationIcon(packageName)
+            val drawable = appIconDrawable(packageName) ?: return null
             val out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
             val canvas = Canvas(out)
             val content = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)

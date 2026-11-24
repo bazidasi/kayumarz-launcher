@@ -120,7 +120,6 @@ class MainActivity : AppCompatActivity() {
 
     private val allApps = mutableListOf<AppEntry>()
     private val appByPkg = mutableMapOf<String, AppEntry>()
-    private val knownPackages = mutableSetOf<String>()
     private val workProfilePackages = mutableSetOf<String>()
     private val systemSettings = mutableListOf<SettingItem>()
     private val spotlightRows = mutableListOf<SpotlightRow>()
@@ -267,7 +266,7 @@ class MainActivity : AppCompatActivity() {
         KayumarsNotificationListener.setBadgeUpdateListener {
             uiHandler.post { updateBadgesInPlace() }
         }
-        scanInstalledApps(false)
+        scanInstalledApps(true)
         CrashReporter.showIfPresent(this)
     }
 
@@ -2190,17 +2189,22 @@ class MainActivity : AppCompatActivity() {
         AppIndexer.scanAsync(this) { scanned ->
             val sorted = scanned.sortedBy { it.label.lowercase(Locale.ROOT) }
             val workSet = AppMetadataHelper.detectWorkProfilePackages(this)
-            val prevKnown = knownPackages.toSet()
+            // B7: diff against the persisted set, not the in-memory one, so an app
+            // installed while the launcher was dead is still detected on cold start.
+            // A null set means first run after upgrade: nothing is "new".
+            val persistedKnown = prefs.getStringSet(PREF_KNOWN_PKGS, null)
+            val currentKnown = sorted.mapTo(HashSet(sorted.size)) { it.pkg }
 
             allApps.clear(); allApps.addAll(sorted)
-            appByPkg.clear(); knownPackages.clear()
+            appByPkg.clear()
             workProfilePackages.clear(); workProfilePackages.addAll(workSet)
             sorted.forEach { a ->
-                appByPkg[a.pkg] = a; knownPackages.add(a.pkg)
-                if (detectNewlyInstalled && prevKnown.isNotEmpty() && !prevKnown.contains(a.pkg)) {
+                appByPkg[a.pkg] = a
+                if (detectNewlyInstalled && persistedKnown != null && !persistedKnown.contains(a.pkg)) {
                     layoutState.placeOnFirstFreePage(a.pkg, getPageCapacity(), true)
                 }
             }
+            prefs.edit().putStringSet(PREF_KNOWN_PKGS, currentKnown).apply()
             layoutState.seedIfNeeded(sorted, getPageCapacity(), dockCapacity)
             layoutState.save(prefs)
             rebuildVirtualPager(currentVirtualIndex)
@@ -2491,6 +2495,7 @@ class MainActivity : AppCompatActivity() {
         private const val PREF_GESTURE_SWIPE_SPOTLIGHT = "ios_gesture_swipe_spotlight"
         private const val PREF_MOTION_DEBUG = "motion_debug_hud"
         private const val PREF_HOME_DISMISSED = "home_prompt_dismissed"
+        private const val PREF_KNOWN_PKGS = "known_packages_v1"
 
         private const val REQ_ROLE_HOME = 1001
         private const val REQ_BIND_APPWIDGET = 1002

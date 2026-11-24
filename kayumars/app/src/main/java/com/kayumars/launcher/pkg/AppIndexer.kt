@@ -19,6 +19,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Scans installed launchable applications off the UI thread and pushes them into the Rust core index.
@@ -32,6 +33,11 @@ object AppIndexer {
     private const val TAG = "KayumarsScan"
     private val scope = CoroutineScope(Dispatchers.Default)
 
+    // P7: onCreate and onResume both request a scan on a cold start; run one query
+    // at a time and remember a request that arrived while the scan was in flight.
+    private val scanning = AtomicBoolean(false)
+    private val rescanRequested = AtomicBoolean(false)
+
     /** How to start an app that lives outside the personal profile. */
     data class LaunchTarget(
         val component: ComponentName,
@@ -40,6 +46,13 @@ object AppIndexer {
     )
 
     private val launchTargets = ConcurrentHashMap<String, LaunchTarget>()
+
+    // P9: the Rust classifier runs once per scan off the main thread; Library
+    // rebuilds read the cached map instead of re-encoding every app as JSON.
+    @Volatile
+    private var categoriesByPkg: Map<String, String> = emptyMap()
+
+    fun categories(): Map<String, String> = categoriesByPkg
 
     fun launchTarget(pkg: String): LaunchTarget? = launchTargets[pkg]
 
@@ -51,14 +64,26 @@ object AppIndexer {
     }
 
     fun scanAsync(context: Context, onComplete: ((List<AppEntry>) -> Unit)? = null) {
+        if (!scanning.compareAndSet(false, true)) {
+            rescanRequested.set(true)
+            return
+        }
         scope.launch {
-            val startedAt = SystemClock.elapsedRealtime()
-            Log.d(TAG, "scan start")
-            val apps = scanInstalled(context.applicationContext)
-            Core.replaceIndex(apps)
-            Log.d(TAG, "scan finish: ${apps.size} apps in ${SystemClock.elapsedRealtime() - startedAt} ms")
-            withContext(Dispatchers.Main) {
-                onComplete?.invoke(apps)
+            try {
+                do {
+                    rescanRequested.set(false)
+                    val startedAt = SystemClock.elapsedRealtime()
+                    Log.d(TAG, "scan start")
+                    val apps = scanInstalled(context.applicationContext)
+                    categoriesByPkg = AppMetadataHelper.classifyApps(apps)
+                    Core.replaceIndex(apps)
+                    Log.d(TAG, "scan finish: ${apps.size} apps in ${SystemClock.elapsedRealtime() - startedAt} ms")
+                    withContext(Dispatchers.Main) {
+                        onComplete?.invoke(apps)
+                    }
+                } while (rescanRequested.get())
+            } finally {
+                scanning.set(false)
             }
         }
     }

@@ -13,6 +13,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.SharedPreferences
+import android.content.pm.LauncherApps
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.graphics.Bitmap
@@ -26,6 +27,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.os.UserHandle
 import android.provider.Settings
 import android.text.Editable
 import android.text.TextWatcher
@@ -66,6 +68,10 @@ import com.kayumars.launcher.bridge.AppEntry
 import com.kayumars.launcher.bridge.Core
 import com.kayumars.launcher.databinding.ActivityMainBinding
 import com.kayumars.launcher.history.LaunchLogger
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import com.kayumars.launcher.model.IosLayoutState
 import com.kayumars.launcher.notify.KayumarsNotificationListener
 import com.kayumars.launcher.pkg.AppIndexer
@@ -119,6 +125,7 @@ class MainActivity : AppCompatActivity() {
     private var gestureSwipeSpotlight = true
 
     private val allApps = mutableListOf<AppEntry>()
+    private val saveScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val appByPkg = mutableMapOf<String, AppEntry>()
     private val workProfilePackages = mutableSetOf<String>()
     private val systemSettings = mutableListOf<SettingItem>()
@@ -127,6 +134,9 @@ class MainActivity : AppCompatActivity() {
     private val spotlightSuggestionApps = mutableListOf<AppEntry>()
     private val folderVisibleApps = mutableListOf<AppEntry>()
     private val expandedLibraryApps = mutableListOf<AppEntry>()
+    private var pendingSpotlightSearch: Runnable? = null
+    private var lastWallpaperOffset = -1f
+    private var scanRequested = false
 
     private lateinit var folderAdapter: SimpleCellAdapter
     private lateinit var spotlightSuggestionsAdapter: SimpleCellAdapter
@@ -193,6 +203,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private var packageReceiver: PackageChangeReceiver? = null
+    private var launcherAppsCallback: LauncherApps.Callback? = null
     private var timeTickReceiver: BroadcastReceiver? = null
     private var receiversRegistered = false
     // Package broadcasts arrive in bursts (store updates); one scan per burst.
@@ -280,17 +291,24 @@ class MainActivity : AppCompatActivity() {
         try { appWidgetHost?.stopListening() } catch (_: Exception) {}
     }
 
-    override fun onResume() {
+override fun onResume() {
         super.onResume()
         if (prefs.getBoolean(PREF_MOTION_DEBUG, false)) motionDebug?.setEnabled(true)
-        if (allApps.isEmpty()) scanInstalledApps(false) else rebuildVirtualPager(currentVirtualIndex)
+        // P1: package and profile changes are pushed (broadcast + LauncherApps callback),
+        // so a resume refreshes only the time-sensitive bits instead of rebuilding
+        // every page. Cold start and real changes still go through the scan path.
+        if (allApps.isEmpty() && !scanRequested) scanInstalledApps(false) else {
+            updateClockTexts()
+            updateBadgesInPlace()
+        }
     }
 
     override fun onPause() {
         super.onPause()
         motionDebug?.stop()
         cancelJiggleAnimations()
-        Core.saveNow()
+        // P3: the fsync/JSON write must not block the app-switch transition.
+        saveScope.launch { Core.saveNow() }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -513,12 +531,19 @@ class MainActivity : AppCompatActivity() {
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
                 val q = s?.toString().orEmpty()
                 binding.overlaySpotlight.btnSpotlightClear.visibility = if (q.isEmpty()) View.GONE else View.VISIBLE
-                runSpotlightSearch(q)
+                scheduleSpotlightSearch(q)
             }
             override fun afterTextChanged(s: Editable?) {}
         })
         binding.overlaySpotlight.spotlightInput.setOnEditorActionListener { v, actionId, _ ->
             if (actionId == EditorInfo.IME_ACTION_GO || actionId == EditorInfo.IME_ACTION_SEARCH) {
+                // Flush a search still inside the typing debounce so "Go" cannot
+                // launch the previous query's top hit.
+                pendingSpotlightSearch?.let { runnable ->
+                    uiHandler.removeCallbacks(runnable)
+                    pendingSpotlightSearch = null
+                    runnable.run()
+                }
                 val first = spotlightRows.firstOrNull { it.type == ROW_TYPE_TOP_HIT || it.type == ROW_TYPE_APP }
                 if (first?.app != null) {
                     launchAppWithFeedback(v, first.app.pkg, true)
@@ -662,7 +687,11 @@ class MainActivity : AppCompatActivity() {
             if (binding.rootLayout.windowToken == null || virtualPages.size <= 1) return
             val frac = currentVirtualIndex - if (pageWidth > 0) dragDeltaPx / pageWidth else 0f
             val norm = (frac / (virtualPages.size - 1).coerceAtLeast(1)).coerceIn(0f, 1f)
-            WallpaperManager.getInstance(this).setWallpaperOffsets(binding.rootLayout.windowToken, 0.25f + norm * 0.5f, 0.5f)
+            // P4: one binder call per ~5 px of travel instead of one per drag frame.
+            val quantized = Math.round((0.25f + norm * 0.5f) * 200f) / 200f
+            if (quantized == lastWallpaperOffset) return
+            lastWallpaperOffset = quantized
+            WallpaperManager.getInstance(this).setWallpaperOffsets(binding.rootLayout.windowToken, quantized, 0.5f)
         } catch (_: Exception) {}
     }
 
@@ -1452,6 +1481,7 @@ class MainActivity : AppCompatActivity() {
         binding.overlaySpotlight.spotlightSheet.translationY = -MotionSpec.dp(this, 36f)
         binding.overlaySpotlight.root.animate().alpha(1f).setDuration(MotionSpec.DURATION_FAST_MS).start()
         SpringPreset.animate(binding.overlaySpotlight.spotlightSheet, DynamicAnimation.TRANSLATION_Y, 0f, SpringPreset.SPOTLIGHT_GLIDE)
+        pendingSpotlightSearch?.let { uiHandler.removeCallbacks(it) }
         runSpotlightSearch("")
         binding.overlaySpotlight.spotlightInput.requestFocus()
         binding.overlaySpotlight.spotlightInput.postDelayed({
@@ -1465,9 +1495,18 @@ class MainActivity : AppCompatActivity() {
     private fun closeSpotlight() {
         if (!isSpotlightOpen) return
         isSpotlightOpen = false
+        pendingSpotlightSearch?.let { uiHandler.removeCallbacks(it) }
         hideKeyboard(binding.overlaySpotlight.spotlightInput)
         binding.overlaySpotlight.root.animate().alpha(0f).setDuration(MotionSpec.DURATION_FAST_MS)
             .withEndAction { binding.overlaySpotlight.root.visibility = View.GONE; configureSystemBars(); refreshBackdrop() }.start()
+    }
+
+    private fun scheduleSpotlightSearch(query: String) {
+        pendingSpotlightSearch?.let { uiHandler.removeCallbacks(it) }
+        val runnable = Runnable { runSpotlightSearch(query) }
+        pendingSpotlightSearch = runnable
+        // P2: typing should not rebuild the whole result set per keystroke.
+        uiHandler.postDelayed(runnable, SPOTLIGHT_DEBOUNCE_MS)
     }
 
     private fun runSpotlightSearch(query: String) {
@@ -1586,8 +1625,11 @@ class MainActivity : AppCompatActivity() {
             true
         }
 
-        // Rust core classifies the whole installed set; missing entries land in OTHER.
-        val categoryByPkg = AppMetadataHelper.classifyApps(allApps)
+        // Classified once per scan off the main thread (AppIndexer); only fall back to a
+        // synchronous pass if the library is built before the first scan returns.
+        val categoryByPkg = AppIndexer.categories().ifEmpty {
+            if (allApps.isEmpty()) emptyMap() else AppMetadataHelper.classifyApps(allApps)
+        }
         val buckets = mutableMapOf<String, MutableList<AppEntry>>()
         AppMetadataHelper.LibraryCategory.entries.forEach { buckets[it.key] = mutableListOf() }
         buckets["SUGGESTIONS"]?.addAll(fetchTopAppsFromCoreOrFallback(8))
@@ -2186,7 +2228,11 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun scanInstalledApps(detectNewlyInstalled: Boolean) {
+        // P7: onCreate and onResume both ask for a scan on a cold start; only the
+        // first request runs, and a failed (empty) scan re-arms the request.
+        scanRequested = true
         AppIndexer.scanAsync(this) { scanned ->
+            if (scanned.isEmpty()) scanRequested = false
             val sorted = scanned.sortedBy { it.label.lowercase(Locale.ROOT) }
             val workSet = AppMetadataHelper.detectWorkProfilePackages(this)
             // B7: diff against the persisted set, not the in-memory one, so an app
@@ -2365,23 +2411,26 @@ class MainActivity : AppCompatActivity() {
 
     private fun registerDynamicReceivers() {
         if (receiversRegistered) return
-        packageReceiver = PackageChangeReceiver { pkg ->
-            // Coalesce: invalidate only the packages seen in this window and run
-            // a single rescan + UI rebuild after the burst goes quiet.
-            if (pendingPackageEvents.isEmpty()) {
-                packageWindowOpenedAt = SystemClock.elapsedRealtime()
-                Log.d(TAG_SCAN, "coalescer window open")
-            }
-            pendingPackageEvents.record(pkg)
-            uiHandler.removeCallbacks(packageScanRunnable)
-            uiHandler.postDelayed(packageScanRunnable, PACKAGE_EVENT_DEBOUNCE_MS)
-        }
+        packageReceiver = PackageChangeReceiver { pkg -> onPackageEvent(pkg) }
         val pf = IntentFilter().apply {
             addAction(Intent.ACTION_PACKAGE_ADDED); addAction(Intent.ACTION_PACKAGE_REMOVED)
             addAction(Intent.ACTION_PACKAGE_REPLACED); addDataScheme("package")
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) registerReceiver(packageReceiver, pf, RECEIVER_EXPORTED)
         else @Suppress("DEPRECATION") registerReceiver(packageReceiver, pf)
+
+        // Work-profile changes are not delivered as personal-user broadcasts; the
+        // launcher callback covers them so P1's resume no longer needs a rebuild.
+        launcherAppsCallback = object : LauncherApps.Callback() {
+            override fun onPackageAdded(packageName: String?, user: UserHandle?) { onPackageEvent(packageName.orEmpty()) }
+            override fun onPackageRemoved(packageName: String?, user: UserHandle?) { onPackageEvent(packageName.orEmpty()) }
+            override fun onPackageChanged(packageName: String?, user: UserHandle?) { onPackageEvent(packageName.orEmpty()) }
+            override fun onPackagesAvailable(packageNames: Array<out String>?, user: UserHandle?, replacing: Boolean) { onPackageEvent("") }
+            override fun onPackagesUnavailable(packageNames: Array<out String>?, user: UserHandle?, replacing: Boolean) { onPackageEvent("") }
+        }
+        try {
+            (getSystemService(LAUNCHER_APPS_SERVICE) as? LauncherApps)?.registerCallback(launcherAppsCallback!!)
+        } catch (_: Exception) {}
 
         timeTickReceiver = object : BroadcastReceiver() {
             override fun onReceive(context: Context?, intent: Intent?) {
@@ -2396,9 +2445,26 @@ class MainActivity : AppCompatActivity() {
         if (!receiversRegistered) return
         uiHandler.removeCallbacks(packageScanRunnable)
         pendingPackageEvents.drain()
+        try {
+            launcherAppsCallback?.let {
+                (getSystemService(LAUNCHER_APPS_SERVICE) as? LauncherApps)?.unregisterCallback(it)
+            }
+        } catch (_: Exception) {}
+        launcherAppsCallback = null
         try { unregisterReceiver(packageReceiver) } catch (_: Exception) {}
         try { unregisterReceiver(timeTickReceiver) } catch (_: Exception) {}
         receiversRegistered = false
+    }
+
+    /** Coalesce a burst of package/profile events into one rescan + rebuild. */
+    private fun onPackageEvent(pkg: String) {
+        if (pendingPackageEvents.isEmpty()) {
+            packageWindowOpenedAt = SystemClock.elapsedRealtime()
+            Log.d(TAG_SCAN, "coalescer window open")
+        }
+        pendingPackageEvents.record(pkg)
+        uiHandler.removeCallbacks(packageScanRunnable)
+        uiHandler.postDelayed(packageScanRunnable, PACKAGE_EVENT_DEBOUNCE_MS)
     }
 
     private inner class SimpleCellAdapter(
@@ -2501,6 +2567,7 @@ class MainActivity : AppCompatActivity() {
         private const val REQ_BIND_APPWIDGET = 1002
         private const val APPWIDGET_HOST_ID = 0x4B4159
         private const val PACKAGE_EVENT_DEBOUNCE_MS = 600L
+        private const val SPOTLIGHT_DEBOUNCE_MS = 90L
 
         private const val ROW_TYPE_HEADER = 0
         private const val ROW_TYPE_TOP_HIT = 1

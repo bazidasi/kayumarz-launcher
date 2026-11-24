@@ -97,10 +97,15 @@ class IosLayoutState {
     }
 
     fun seedIfNeeded(installed: List<AppEntry>, pageCapacity: Int, dockCapacity: Int) {
-        if (initialized) {
+        // B9: `initialized=true` with no slots anywhere (old-build migration, partial
+        // write) used to short-circuit here and leave a permanently empty home.
+        val hasLayout = dock.isNotEmpty() || pages.any { it.isNotEmpty() }
+        if (initialized && hasLayout) {
             pruneMissingPackages(installed)
             return
         }
+        // Never wipe a saved layout because a scan came back empty (PM hiccup).
+        if (installed.isEmpty()) return
         pages.clear()
         dock.clear()
         val page0 = mutableListOf<HomeSlot>()

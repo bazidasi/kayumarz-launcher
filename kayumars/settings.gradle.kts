@@ -21,6 +21,10 @@ dependencyResolutionManagement {
         maven("https://maven.aliyun.com/repository/central")
         google()
         mavenCentral()
+        // Liquid Glass AAR is published on JitPack only.
+        maven("https://jitpack.io") {
+            content { includeGroupByRegex("com\\.github\\.QWEA0.*") }
+        }
     }
 }
 

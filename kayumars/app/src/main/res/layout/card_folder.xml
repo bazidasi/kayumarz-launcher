@@ -17,14 +17,21 @@
         android:orientation="vertical"
         android:padding="@dimen/spacing_16">
 
-        <!-- Centered, non-editable folder title -->
-        <TextView
+        <!-- iOS-style editable folder title: tap to rename, saved on focus loss. -->
+        <EditText
             android:id="@+id/folder_title_input"
             android:layout_width="match_parent"
             android:layout_height="44dp"
-            android:gravity="center"
+            android:background="@null"
             android:ellipsize="end"
+            android:gravity="center"
+            android:imeOptions="actionDone"
+            android:inputType="textCapSentences"
+            android:maxLength="24"
             android:maxLines="1"
+            android:paddingStart="0dp"
+            android:paddingEnd="0dp"
+            android:selectAllOnFocus="true"
             android:textColor="@color/label_primary"
             android:textSize="@dimen/text_title2"
             android:textStyle="bold" />

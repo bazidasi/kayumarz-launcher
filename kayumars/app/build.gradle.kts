@@ -101,6 +101,8 @@ dependencies {
     implementation(libs.androidx.palette)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.androidx.profileinstaller)
+    // Liquid glass: AGSL/RenderEffect lens on API 33+, CPU blur below. Arm-only .so.
+    implementation("com.github.QWEA0:liquidglass:v2.0.11")
 
     testImplementation(libs.junit)
     androidTestImplementation(libs.androidx.junit)

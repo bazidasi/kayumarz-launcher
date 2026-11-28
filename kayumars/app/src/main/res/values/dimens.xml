@@ -21,6 +21,7 @@
     <dimen name="ios_icon_size">60dp</dimen>
     <dimen name="ios_cell_height">86dp</dimen>
     <dimen name="ios_dock_height">88dp</dimen>
+    <dimen name="ios_dock_height_half">44dp</dimen>
     <dimen name="ios_dock_margin_horizontal">8dp</dimen>
     <dimen name="ios_dock_margin_bottom">8dp</dimen>
     <dimen name="ios_page_dot_size">5dp</dimen>

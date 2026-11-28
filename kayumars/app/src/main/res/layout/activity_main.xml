@@ -6,6 +6,20 @@
     android:clipChildren="false"
     android:clipToPadding="false">
 
+    <!--
+      In-tree wallpaper copy. The window keeps drawing the system wallpaper until this
+      layer has content; then FLAG_SHOW_WALLPAPER is cleared and this view owns it.
+      Needed because the glass/blur backdrop can only capture views in the tree, and
+      a window-drawn wallpaper is not one of them.
+    -->
+    <ImageView
+        android:id="@+id/wallpaper_layer"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:importantForAccessibility="no"
+        android:scaleType="centerCrop"
+        android:visibility="gone" />
+
     <!-- Static Wallpaper Dim Scrim (0%..40%) -->
     <View
         android:id="@+id/wallpaper_dim_scrim"

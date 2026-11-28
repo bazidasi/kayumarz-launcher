@@ -38,6 +38,8 @@
     <string name="edit_home_screen">Edit Home Screen</string>
     <string name="uninstall_app">Delete App</string>
     <string name="hide_app">Hide from Library</string>
+    <string name="unhide_app">Show in Library</string>
+    <string name="dock_background_title">Dock Background</string>
 
     <!-- App Library Categories -->
     <string name="app_library_title">App Library</string>

@@ -20,3 +20,9 @@
 -keepclassmembers class * extends androidx.recyclerview.widget.RecyclerView$ViewHolder {
     public <init>(...);
 }
+
+# Liquid glass (QWEA0/Liquid-Glass-Android): vibrancy/rim-blender classes are
+# API 36+ only and gated at runtime behind SDK checks; compileSdk is 35, so R8
+# must not fail on their absence.
+-dontwarn android.graphics.RuntimeColorFilter
+-dontwarn android.graphics.RuntimeXfermode

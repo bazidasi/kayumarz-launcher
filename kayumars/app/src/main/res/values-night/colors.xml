@@ -33,6 +33,11 @@
 
     <!-- Glass material sheen shared by dock / pill / cards / menus / sheets -->
     <color name="glass_sheen">#1FFFFFFF</color>
+    <!-- Dark mode reads better with a brighter hairline rim over the dark tint -->
+    <color name="glass_rim_top">#4DFFFFFF</color>
+    <color name="glass_rim_bottom">#1AFFFFFF</color>
+    <color name="glass_tint_top">#14FFFFFF</color>
+    <color name="glass_tint_bottom">#00FFFFFF</color>
     <color name="today_card_bg">#B31C1C1E</color>
     <color name="spotlight_card_bg">#CC1C1C1E</color>
 

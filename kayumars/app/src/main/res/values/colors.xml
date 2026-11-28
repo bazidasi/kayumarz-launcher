@@ -33,6 +33,11 @@
 
     <!-- Glass material sheen shared by dock / pill / cards / menus / sheets -->
     <color name="glass_sheen">#2EFFFFFF</color>
+    <!-- Liquid-glass rim recipe: bright hairline at the light source, soft return light at the bottom -->
+    <color name="glass_rim_top">#59FFFFFF</color>
+    <color name="glass_rim_bottom">#0DFFFFFF</color>
+    <color name="glass_tint_top">#26FFFFFF</color>
+    <color name="glass_tint_bottom">#0AFFFFFF</color>
     <color name="today_card_bg">#D9F7F7FA</color>
     <color name="spotlight_card_bg">#D9FFFFFF</color>
 

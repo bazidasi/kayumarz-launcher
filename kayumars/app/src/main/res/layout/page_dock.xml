@@ -10,6 +10,19 @@
     android:clipChildren="false"
     android:clipToPadding="false">
 
+    <!--
+      Liquid glass layer (QWEA0/Liquid-Glass-Android). Parameters are set in
+      MainActivity.configureDockGlass() because the library defaults (SMART blur +
+      chromatic aberration) reach for a native arm-only .so and useShaderPipeline
+      must follow the API level.
+    -->
+    <com.example.liquidglass.LiquidGlassView
+        android:id="@+id/dock_glass"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:clickable="false"
+        android:focusable="false" />
+
     <LinearLayout
         android:id="@+id/dock_row"
         android:layout_width="match_parent"

@@ -44,6 +44,7 @@ import android.view.View
 import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.view.WindowInsetsController
+import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.BaseAdapter
@@ -64,6 +65,7 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.dynamicanimation.animation.DynamicAnimation
+import com.example.liquidglass.BlurMethod
 import com.kayumars.launcher.bridge.AppEntry
 import com.kayumars.launcher.bridge.Core
 import com.kayumars.launcher.databinding.ActivityMainBinding
@@ -72,6 +74,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import com.kayumars.launcher.model.IosLayoutState
 import com.kayumars.launcher.notify.KayumarsNotificationListener
 import com.kayumars.launcher.pkg.AppIndexer
@@ -115,6 +118,7 @@ class MainActivity : AppCompatActivity() {
     private var showLibraryPage = true
     private var gridColumns = 4
     private var dockCapacity = 4
+    private var dockBackgroundEnabled = true
     private var wallpaperDimPct = 0
     private var notifBadgesEnabled = true
     private var newDotEnabled = true
@@ -136,6 +140,7 @@ class MainActivity : AppCompatActivity() {
     private val expandedLibraryApps = mutableListOf<AppEntry>()
     private var pendingSpotlightSearch: Runnable? = null
     private var lastWallpaperOffset = -1f
+    private var wallpaperLayerReady = false
     private var scanRequested = false
 
     private lateinit var folderAdapter: SimpleCellAdapter
@@ -205,6 +210,7 @@ class MainActivity : AppCompatActivity() {
     private var packageReceiver: PackageChangeReceiver? = null
     private var launcherAppsCallback: LauncherApps.Callback? = null
     private var timeTickReceiver: BroadcastReceiver? = null
+    private var wallpaperChangeReceiver: BroadcastReceiver? = null
     private var receiversRegistered = false
     // Package broadcasts arrive in bursts (store updates); one scan per burst.
     private val pendingPackageEvents = PackageEventCoalescer()
@@ -259,6 +265,8 @@ class MainActivity : AppCompatActivity() {
         iconCache = IconCache(this)
         layoutState = IosLayoutState.load(prefs)
         loadPreferences()
+        configureDockGlass()
+        setupWallpaperLayer()
         backdropBlur = BackdropBlur(this, binding.homeShell, binding.backdropBlurView)
 
         appWidgetManager = AppWidgetManager.getInstance(this)
@@ -406,6 +414,7 @@ override fun onResume() {
         showLibraryPage = prefs.getBoolean(PREF_SHOW_LIBRARY, true)
         gridColumns = prefs.getInt(PREF_GRID_COLUMNS, 4).coerceIn(4, 6)
         dockCapacity = prefs.getInt(PREF_DOCK_CAPACITY, 4).coerceIn(4, 6)
+        dockBackgroundEnabled = prefs.getBoolean(PREF_DOCK_BG, true)
         wallpaperDimPct = prefs.getInt(PREF_WALLPAPER_DIM, 0).coerceIn(0, 40)
         notifBadgesEnabled = prefs.getBoolean(PREF_NOTIF_BADGES, true)
         newDotEnabled = prefs.getBoolean(PREF_NEW_DOT, true)
@@ -687,6 +696,16 @@ override fun onResume() {
             if (binding.rootLayout.windowToken == null || virtualPages.size <= 1) return
             val frac = currentVirtualIndex - if (pageWidth > 0) dragDeltaPx / pageWidth else 0f
             val norm = (frac / (virtualPages.size - 1).coerceAtLeast(1)).coerceIn(0f, 1f)
+            if (wallpaperLayerReady) {
+                // The in-tree copy replaced the window wallpaper, so parallax is a
+                // pure translation: no binder call and no drift against the system.
+                val shift = (norm - 0.5f) * -resources.displayMetrics.widthPixels * 0.06f
+                if (shift != lastWallpaperOffset) {
+                    lastWallpaperOffset = shift
+                    binding.wallpaperLayer.translationX = shift
+                }
+                return
+            }
             // P4: one binder call per ~5 px of travel instead of one per drag frame.
             val quantized = Math.round((0.25f + norm * 0.5f) * 200f) / 200f
             if (quantized == lastWallpaperOffset) return
@@ -698,10 +717,76 @@ override fun onResume() {
     private fun updateDockAndPillForPage() {
         val type = virtualPages.getOrNull(currentVirtualIndex)?.type ?: PageSpec.TYPE_HOME
         val onHome = type == PageSpec.TYPE_HOME
+        binding.pageDock.root.setBackgroundResource(if (dockBackgroundEnabled) R.drawable.bg_dock else 0)
+        // Liquid glass sits on top of the static material. It needs the GPU pipeline
+        // (API 31+) to be worth its per-frame backdrop work; below that the improved
+        // static material shows and the CPU lens would only stall old devices.
+        binding.pageDock.dockGlass.visibility =
+            if (dockBackgroundEnabled && BlurGate.isDeviceCapable(this) && BlurGate.isBlurAllowed(this))
+                View.VISIBLE else View.GONE
         binding.pageDock.root.visibility = if (onHome) View.VISIBLE else View.GONE
         // iOS shows page dots only on the Home Screen, not on Today / App Library.
         binding.pageDotsRow.visibility = if (onHome && virtualPages.size > 1) View.VISIBLE else View.GONE
         binding.btnOpenSearch.visibility = if (onHome && showSearchPill) View.VISIBLE else View.GONE
+    }
+
+    private fun configureDockGlass() {
+        val lens = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+        binding.pageDock.dockGlass.apply {
+            // Library defaults dispatch to native arm-only libnativegauss (SMART blur +
+            // chromatic aberration). That lib is missing for x86_64 and a failed
+            // System.loadLibrary surfaces as ExceptionInInitializerError (an Error, not
+            // catchable as Exception), so pick the pure-Kotlin CPU blur explicitly and
+            // keep the AGSL lens only where RuntimeShader exists (API 33+).
+            blurMethod = BlurMethod.BOX_BLUR
+            enableChromaticAberration = false
+            enableChromaticDispersion = false
+            useShaderPipeline = lens
+            enableBackdropBlur = true
+            enableEdgeHighlight = true
+            enablePressEffect = false
+            // The CPU path recaptures the backdrop every frame; without these it
+            // blurs a full-res bitmap per frame (measured: stalled the emulator).
+            enableDynamicBackground = false
+            enableOptimizedCapture = true
+            globalDownsampleFactor = 0.5f
+            glassTint = Color.argb(30, 255, 255, 255)
+            cornerRadius = resources.getDimension(R.dimen.ios_radius_dock)
+        }
+        updateGlassBackdrop()
+    }
+
+    private fun updateGlassBackdrop() {
+        binding.pageDock.dockGlass.backdropSource =
+            if (wallpaperLayerReady) binding.wallpaperLayer else binding.homeShell
+    }
+
+    /**
+     * Backdrop capture can only sample views that are in the tree, and the system
+     * wallpaper is drawn by the window — so the glass had nothing to refract and
+     * blurred an empty region. Mirror a static wallpaper into the tree and stop the
+     * window from drawing it. Live wallpapers return null from [WallpaperManager]
+     * and keep the window path; the glass then falls back to the home content.
+     */
+    private fun setupWallpaperLayer() {
+        if (wallpaperLayerReady) return
+        val wm = WallpaperManager.getInstance(applicationContext)
+        saveScope.launch {
+            val drawable = try {
+                @Suppress("DEPRECATION")
+                wm.drawable
+            } catch (_: Throwable) {
+                null
+            } ?: return@launch
+            withContext(Dispatchers.Main) {
+                binding.wallpaperLayer.setImageDrawable(drawable)
+                binding.wallpaperLayer.visibility = View.VISIBLE
+                // Our copy now covers the window; avoid drawing the same pixels twice.
+                window.clearFlags(WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER)
+                wallpaperLayerReady = true
+                updateGlassBackdrop()
+            }
+        }
     }
 
     private fun rebuildPageDots() {
@@ -895,6 +980,12 @@ override fun onResume() {
 
     private fun createHomeSlotCellView(slot: IosLayoutState.HomeSlot, pageIdx: Int, slotPos: Int, isDock: Boolean): View {
         val cell = LayoutInflater.from(this).inflate(R.layout.item_home_cell, null, false)
+        // Dock cells have no label, so the icon must centre in the taller dock slot
+        // instead of keeping the home-grid top gravity (it sat ~10dp high).
+        if (isDock) {
+            cell.findViewById<LinearLayout>(R.id.cell_content)?.gravity =
+                Gravity.CENTER_VERTICAL or Gravity.CENTER_HORIZONTAL
+        }
         val iconView = cell.findViewById<ImageView>(R.id.app_icon)
         val folderPreview = cell.findViewById<GridLayout>(R.id.folder_preview_grid)
         val badgeMinus = cell.findViewById<ImageView>(R.id.badge_minus)
@@ -1248,6 +1339,13 @@ override fun onResume() {
         val folder = layoutState.findFolderById(folderId) ?: return
         isFolderOpen = true; openFolderId = folderId; openFolderPage = 0
         binding.cardFolder.folderTitleInput.setText(folder.folderTitle)
+        binding.cardFolder.folderTitleInput.clearFocus()
+        binding.cardFolder.folderTitleInput.setOnFocusChangeListener { _, hasFocus ->
+            if (!hasFocus) saveFolderTitle()
+        }
+        binding.cardFolder.folderTitleInput.setOnEditorActionListener { v, _, _ ->
+            saveFolderTitle(); hideKeyboard(v); v.clearFocus(); true
+        }
         refreshOpenFolderGrid()
 
         binding.contextScrimOverlay.visibility = View.VISIBLE
@@ -1298,8 +1396,23 @@ override fun onResume() {
         }
     }
 
+    private fun saveFolderTitle() {
+        val folder = layoutState.findFolderById(openFolderId) ?: return
+        val input = binding.cardFolder.folderTitleInput
+        val title = input.text?.toString()?.trim().orEmpty()
+        if (title.isEmpty()) {
+            input.setText(folder.folderTitle)
+            return
+        }
+        if (title == folder.folderTitle) return
+        folder.folderTitle = title
+        layoutState.save(prefs)
+        rebuildVirtualPager(currentVirtualIndex)
+    }
+
     private fun closeFolder() {
         if (!isFolderOpen) return
+        saveFolderTitle()
         isFolderOpen = false; openFolderId = null
         SpringPreset.animateScale(binding.cardFolder.folderModalCard, 0.75f, SpringPreset.SNAP) {
             binding.cardFolder.root.visibility = View.GONE
@@ -1346,6 +1459,20 @@ override fun onResume() {
         }
         addContextMenuRow(binding.menuContext.menuActionsContainer, getString(R.string.share_app), null, R.drawable.ic_glyph_share, false) {
             dismissIosContextMenu(); shareAppDetails(app)
+        }
+        // Hide/show in the App Library (home stays untouched).
+        val hiddenFromLibrary = layoutState.hiddenLibraryPkgs.contains(app.pkg)
+        addContextMenuRow(
+            binding.menuContext.menuActionsContainer,
+            getString(if (hiddenFromLibrary) R.string.unhide_app else R.string.hide_app),
+            null,
+            if (hiddenFromLibrary) R.drawable.ic_glyph_plus else R.drawable.ic_glyph_minus,
+            false
+        ) {
+            if (hiddenFromLibrary) layoutState.hiddenLibraryPkgs.remove(app.pkg)
+            else layoutState.hiddenLibraryPkgs.add(app.pkg)
+            layoutState.save(prefs)
+            dismissIosContextMenu(); rebuildVirtualPager(currentVirtualIndex)
         }
         when {
             insideFolderId != null -> addContextMenuRow(binding.menuContext.menuActionsContainer, getString(R.string.remove_from_home), null, R.drawable.ic_glyph_minus, false) {
@@ -2024,7 +2151,7 @@ override fun onResume() {
             rebuildVirtualPager(currentVirtualIndex)
         }
         addSettingsSwitch(app, getString(R.string.blur_materials_title), null, BlurGate.isUserBlurEnabled(this)) { checked ->
-            BlurGate.setUserBlurEnabled(this, checked); refreshBackdrop()
+            BlurGate.setUserBlurEnabled(this, checked); refreshBackdrop(); updateDockAndPillForPage()
         }
         addSettingsSlider(app, getString(R.string.wallpaper_dim_title, wallpaperDimPct), 40, wallpaperDimPct, isLast = true) { v, tv ->
             wallpaperDimPct = v; tv.text = getString(R.string.wallpaper_dim_title, v)
@@ -2039,6 +2166,11 @@ override fun onResume() {
         addSettingsSlider(home, getString(R.string.dock_capacity_title, dockCapacity), 2, dockCapacity - 4) { v, tv ->
             dockCapacity = 4 + v; tv.text = getString(R.string.dock_capacity_title, dockCapacity)
             prefs.edit().putInt(PREF_DOCK_CAPACITY, dockCapacity).apply(); rebuildDock()
+        }
+        addSettingsSwitch(home, getString(R.string.dock_background_title), null, dockBackgroundEnabled) { checked ->
+            dockBackgroundEnabled = checked
+            prefs.edit().putBoolean(PREF_DOCK_BG, checked).apply()
+            updateDockAndPillForPage()
         }
         addSettingsSwitch(home, getString(R.string.show_search_pill_title), null, showSearchPill) { checked ->
             showSearchPill = checked; prefs.edit().putBoolean(PREF_SHOW_SEARCH_PILL, checked).apply(); updateDockAndPillForPage()
@@ -2057,9 +2189,16 @@ override fun onResume() {
             showTodayPage = checked; prefs.edit().putBoolean(PREF_SHOW_TODAY, checked).apply()
             rebuildVirtualPager(homePageIndexToVirtual(0))
         }
-        addSettingsItem(lib, getString(R.string.cycle_library_order), "", isLast = true) {
+        addSettingsItem(lib, getString(R.string.cycle_library_order), "", isLast = layoutState.hiddenLibraryPkgs.isEmpty()) {
             layoutState.cycleLibraryCategoryOrder(); layoutState.save(prefs)
             rebuildVirtualPager(currentVirtualIndex)
+        }
+        if (layoutState.hiddenLibraryPkgs.isNotEmpty()) {
+            addSettingsItem(lib, getString(R.string.unhide_all, layoutState.hiddenLibraryPkgs.size), "", isLast = true) {
+                layoutState.hiddenLibraryPkgs.clear()
+                layoutState.save(prefs)
+                buildSettingsUi(); rebuildVirtualPager(currentVirtualIndex)
+            }
         }
 
         val spot = addSettingsSection(getString(R.string.settings_section_spotlight))
@@ -2438,6 +2577,17 @@ override fun onResume() {
             }
         }
         registerReceiver(timeTickReceiver, IntentFilter(Intent.ACTION_TIME_TICK))
+
+        wallpaperChangeReceiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context?, intent: Intent?) {
+                // Reload the in-tree copy so the glass keeps refracting the new image.
+                wallpaperLayerReady = false
+                binding.wallpaperLayer.visibility = View.GONE
+                window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER)
+                setupWallpaperLayer()
+            }
+        }
+        registerReceiver(wallpaperChangeReceiver, IntentFilter(Intent.ACTION_WALLPAPER_CHANGED))
         receiversRegistered = true
     }
 
@@ -2453,6 +2603,8 @@ override fun onResume() {
         launcherAppsCallback = null
         try { unregisterReceiver(packageReceiver) } catch (_: Exception) {}
         try { unregisterReceiver(timeTickReceiver) } catch (_: Exception) {}
+        try { wallpaperChangeReceiver?.let { unregisterReceiver(it) } } catch (_: Exception) {}
+        wallpaperChangeReceiver = null
         receiversRegistered = false
     }
 
@@ -2551,6 +2703,7 @@ override fun onResume() {
         private const val PREF_SHOW_LIBRARY = "ios_show_library_page"
         private const val PREF_GRID_COLUMNS = "ios_grid_columns"
         private const val PREF_DOCK_CAPACITY = "ios_dock_capacity"
+        private const val PREF_DOCK_BG = "ios_dock_background"
         private const val PREF_WALLPAPER_DIM = "ios_wallpaper_dim"
         private const val PREF_NOTIF_BADGES = "ios_notif_badges"
         private const val PREF_NEW_DOT = "ios_new_app_dot"

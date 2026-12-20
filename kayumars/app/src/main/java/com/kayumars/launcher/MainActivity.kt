@@ -967,11 +967,11 @@ override fun onResume() {
     }
 
     /**
-     * iOS centres the icon block between the widget area and the dock instead of
-     * pinning it to the top of a full-height grid.
+     * Top-aligns the icon block identically on every page: cell height comes
+     * from the laid-out grid height, with no per-page top offset, so a
+     * partial last page starts at the same Y as a full page.
      */
     private fun balanceHomeGrids() {
-        val maxPad = MotionSpec.dp(this, 28f).roundToInt()
         virtualPages.forEach { spec ->
             if (spec.type != PageSpec.TYPE_HOME) return@forEach
             val grid = spec.view?.findViewById<GridLayout>(R.id.home_grid_layout) ?: return@forEach
@@ -987,9 +987,7 @@ override fun onResume() {
                     child.layoutParams = lp
                 }
             }
-            val rows = (grid.childCount + gridColumns - 1) / gridColumns
-            val pad = ((grid.height - rows * cellH) / 2).coerceIn(0, maxPad)
-            grid.setPadding(0, pad, 0, 0)
+            if (grid.paddingTop != 0) grid.setPadding(0, 0, 0, 0)
         }
     }
 

@@ -9,7 +9,7 @@
         android:id="@+id/cell_content"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:gravity="top|center_horizontal"
+        android:gravity="center_vertical|center_horizontal"
         android:orientation="vertical"
         android:paddingTop="4dp"
         android:clipChildren="false"

@@ -63,6 +63,7 @@ import androidx.appcompat.app.AppCompatDelegate
 import androidx.appcompat.widget.SwitchCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
+import androidx.core.view.doOnLayout
 import androidx.core.view.WindowInsetsCompat
 import androidx.dynamicanimation.animation.DynamicAnimation
 import com.example.liquidglass.BlurMethod
@@ -652,7 +653,9 @@ override fun onResume() {
         rebuildPageDots()
         rebuildDock()
         updateEditModeTopBar()
-        binding.homePager.post { balanceHomeGrids() }
+        // post{} can run before layout (grid.height == 0), leaving the fixed
+        // placeholder cell height in place; doOnLayout waits for real bounds.
+        binding.homePager.doOnLayout { balanceHomeGrids() }
     }
 
     private fun positionPagesAtOffset(dragDeltaPx: Float, animate: Boolean) {
@@ -953,6 +956,13 @@ override fun onResume() {
                 true
             } else false
         }
+        // Cell heights must derive from the laid-out grid height: balance on
+        // first layout (also covers rebuilds) and again on resize/rotation.
+        // balanceHomeGrids is idempotent, so repeat calls are no-ops.
+        grid.doOnLayout { balanceHomeGrids() }
+        grid.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
+            if (v.height > 0) balanceHomeGrids()
+        }
         return page
     }
 
@@ -961,12 +971,22 @@ override fun onResume() {
      * pinning it to the top of a full-height grid.
      */
     private fun balanceHomeGrids() {
-        val cellH = resources.getDimensionPixelSize(R.dimen.ios_cell_height)
         val maxPad = MotionSpec.dp(this, 28f).roundToInt()
         virtualPages.forEach { spec ->
             if (spec.type != PageSpec.TYPE_HOME) return@forEach
             val grid = spec.view?.findViewById<GridLayout>(R.id.home_grid_layout) ?: return@forEach
             if (grid.height <= 0 || grid.childCount == 0) return@forEach
+            // Size rows from the configured row count so exactly gridRows fit.
+            // No dp cap: the user's row choice must win (fewer rows = taller cells).
+            val cellH = grid.height / gridRows.coerceAtLeast(1)
+            for (i in 0 until grid.childCount) {
+                val child = grid.getChildAt(i)
+                val lp = child.layoutParams as? GridLayout.LayoutParams ?: continue
+                if (lp.height != cellH) {
+                    lp.height = cellH
+                    child.layoutParams = lp
+                }
+            }
             val rows = (grid.childCount + gridColumns - 1) / gridColumns
             val pad = ((grid.height - rows * cellH) / 2).coerceIn(0, maxPad)
             grid.setPadding(0, pad, 0, 0)

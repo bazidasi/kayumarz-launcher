@@ -80,9 +80,9 @@ class IconCache(private val context: Context) {
             val bmp = mutex.withLock {
                 // Double-check: another request may have finished while we queued.
                 memCache.get(key)?.let { return@withLock it }
-                // m2 suffix: mask implementation revision, so unmasked PNGs written by
+                // m3 suffix: mask implementation revision, so PNGs written by
                 // earlier builds are never reused (isStale only checks package updates).
-                val diskFile = File(diskDir, "$packageName-$shapeSnapshot-$size-m2.png")
+                val diskFile = File(diskDir, "$packageName-$shapeSnapshot-$size-m3.png")
                 // Work-profile packages are not visible to this profile's PackageManager,
                 // so their staleness cannot be checked and they skip the disk cache.
                 val profileOnly = AppIndexer.isWorkProfileApp(packageName)

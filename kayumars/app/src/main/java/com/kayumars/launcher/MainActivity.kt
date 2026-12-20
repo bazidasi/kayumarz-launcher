@@ -730,6 +730,11 @@ override fun onResume() {
         binding.btnOpenSearch.visibility = if (onHome && showSearchPill) View.VISIBLE else View.GONE
     }
 
+    // Simple light-gray glass tint, shared by dock and sheets. ~15% white over the
+    // static translucent material (bg_dock/folder/menu drawables) reads bright on
+    // capable devices without washing out; incapable devices keep that static material.
+    private val glassTintColor = Color.argb(38, 255, 255, 255)
+
     private fun configureDockGlass() {
         val lens = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
         binding.pageDock.dockGlass.apply {
@@ -750,7 +755,7 @@ override fun onResume() {
             enableDynamicBackground = false
             enableOptimizedCapture = true
             globalDownsampleFactor = 0.5f
-            glassTint = Color.argb(30, 255, 255, 255)
+            glassTint = glassTintColor
             cornerRadius = resources.getDimension(R.dimen.ios_radius_dock)
         }
         updateGlassBackdrop()

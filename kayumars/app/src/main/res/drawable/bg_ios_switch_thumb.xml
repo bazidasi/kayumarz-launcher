@@ -1,6 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
-<shape xmlns:android="http://schemas.android.com/apk/res/android"
-    android:shape="oval">
-    <size android:width="24dp" android:height="24dp" />
-    <solid android:color="@color/switch_thumb" />
-</shape>
+<!-- iOS switch thumb: white disc, soft drop shadow, hairline edge -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:top="2dp">
+        <shape android:shape="oval">
+            <size android:width="27dp" android:height="27dp" />
+            <solid android:color="@color/thumb_shadow" />
+        </shape>
+    </item>
+    <item android:bottom="1dp">
+        <shape android:shape="oval">
+            <size android:width="27dp" android:height="27dp" />
+            <solid android:color="@color/switch_thumb" />
+            <stroke android:width="0.5dp" android:color="@color/thumb_stroke" />
+        </shape>
+    </item>
+</layer-list>

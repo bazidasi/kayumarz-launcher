@@ -7,7 +7,7 @@
     android:focusable="true"
     android:visibility="gone">
 
-    <!-- Frosted 240dp iOS Context Menu Card (14dp corners, 0.5dp hairlines) -->
+    <!-- Frosted 240dp iOS Context Menu Card (16dp corners, 0.5dp hairlines) -->
     <LinearLayout
         android:id="@+id/menu_context_card"
         android:layout_width="@dimen/ios_menu_width"
@@ -16,7 +16,8 @@
         android:elevation="16dp"
         android:orientation="vertical"
         android:paddingTop="4dp"
-        android:paddingBottom="4dp">
+        android:paddingBottom="4dp"
+        android:clipToOutline="true">
 
         <!-- App Title Header -->
         <TextView
@@ -25,11 +26,11 @@
             android:layout_height="wrap_content"
             android:paddingStart="@dimen/spacing_16"
             android:paddingEnd="@dimen/spacing_16"
-            android:paddingTop="10dp"
-            android:paddingBottom="8dp"
+            android:paddingTop="12dp"
+            android:paddingBottom="10dp"
             android:textColor="@color/label_secondary"
-            android:textSize="@dimen/text_caption"
-            android:textStyle="bold" />
+            android:textSize="@dimen/text_footnote"
+            android:fontFamily="sans-serif-medium" />
 
         <View
             android:layout_width="match_parent"
@@ -42,6 +43,14 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="vertical" />
+
+        <!-- Hairline between shortcut group and built-in actions (shown only with shortcuts) -->
+        <View
+            android:id="@+id/menu_group_divider"
+            android:layout_width="match_parent"
+            android:layout_height="@dimen/ios_hairline"
+            android:background="@color/separator"
+            android:visibility="gone" />
 
         <!-- Built-in Launcher Actions Container (Open, App Info, Share, Edit Home, Remove, Delete) -->
         <LinearLayout

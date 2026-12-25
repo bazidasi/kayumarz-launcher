@@ -38,7 +38,7 @@
             android:text="@string/done"
             android:textColor="@color/system_blue"
             android:textSize="@dimen/text_headline"
-            android:textStyle="bold" />
+            android:fontFamily="sans-serif-medium" />
     </LinearLayout>
 
     <ScrollView

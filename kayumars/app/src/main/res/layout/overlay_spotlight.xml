@@ -15,17 +15,9 @@
         android:orientation="vertical"
         android:paddingStart="@dimen/spacing_16"
         android:paddingEnd="@dimen/spacing_16"
-        android:paddingTop="@dimen/spacing_12">
+        android:paddingTop="@dimen/spacing_16">
 
-        <!-- Top Drag Handle + Search Input + Cancel Row -->
-        <View
-            android:layout_width="36dp"
-            android:layout_height="4dp"
-            android:layout_gravity="center_horizontal"
-            android:layout_marginBottom="@dimen/spacing_12"
-            android:background="@drawable/bg_dot_blue"
-            android:alpha="0.35" />
-
+        <!-- Search Input + Cancel Row (iOS Spotlight has no sheet drag handle) -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -39,12 +31,12 @@
                 android:background="@drawable/bg_search_field"
                 android:gravity="center_vertical"
                 android:orientation="horizontal"
-                android:paddingStart="@dimen/spacing_12"
-                android:paddingEnd="@dimen/spacing_8">
+                android:paddingStart="10dp"
+                android:paddingEnd="@dimen/spacing_4">
 
                 <ImageView
-                    android:layout_width="18dp"
-                    android:layout_height="18dp"
+                    android:layout_width="16dp"
+                    android:layout_height="16dp"
                     android:src="@drawable/ic_glyph_search"
                     android:tint="@color/label_secondary"
                     android:contentDescription="@null" />
@@ -53,7 +45,7 @@
                     android:id="@+id/spotlight_input"
                     android:layout_width="0dp"
                     android:layout_height="match_parent"
-                    android:layout_marginStart="@dimen/spacing_8"
+                    android:layout_marginStart="6dp"
                     android:layout_weight="1"
                     android:background="@null"
                     android:hint="@string/search_hint"
@@ -62,13 +54,13 @@
                     android:maxLines="1"
                     android:textColor="@color/label_primary"
                     android:textColorHint="@color/label_secondary"
-                    android:textSize="@dimen/text_callout" />
+                    android:textSize="@dimen/text_body" />
 
                 <ImageView
                     android:id="@+id/btn_spotlight_clear"
-                    android:layout_width="@dimen/touch_target_min"
-                    android:layout_height="@dimen/touch_target_min"
-                    android:padding="13dp"
+                    android:layout_width="38dp"
+                    android:layout_height="38dp"
+                    android:padding="11dp"
                     android:src="@drawable/ic_glyph_close"
                     android:tint="@color/label_secondary"
                     android:visibility="gone"
@@ -80,12 +72,11 @@
                 android:layout_width="wrap_content"
                 android:layout_height="@dimen/touch_target_min"
                 android:gravity="center"
-                android:paddingStart="@dimen/spacing_12"
+                android:paddingStart="10dp"
                 android:paddingEnd="@dimen/spacing_4"
                 android:text="@string/cancel"
                 android:textColor="@color/system_blue"
-                android:textSize="@dimen/text_body"
-                android:textStyle="bold" />
+                android:textSize="@dimen/text_body" />
         </LinearLayout>
 
         <!-- Empty-Query Siri Suggestions (4x2 Grid backed by Rust Core.topApps) -->
@@ -103,7 +94,7 @@
                 android:text="@string/spotlight_suggestions"
                 android:textColor="@color/label_secondary"
                 android:textSize="@dimen/text_footnote"
-                android:textStyle="bold" />
+                android:fontFamily="sans-serif-medium" />
 
             <GridView
                 android:id="@+id/spotlight_suggestions_grid"
@@ -133,7 +124,7 @@
                 android:text="@string/spotlight_applications"
                 android:textColor="@color/label_secondary"
                 android:textSize="@dimen/text_footnote"
-                android:textStyle="bold" />
+                android:fontFamily="sans-serif-medium" />
 
             <GridView
                 android:id="@+id/spotlight_apps_grid"
@@ -155,7 +146,7 @@
             android:layout_marginTop="@dimen/spacing_8"
             android:layout_weight="1"
             android:divider="@android:color/transparent"
-            android:dividerHeight="6dp"
+            android:dividerHeight="8dp"
             android:scrollbars="none" />
 
         <!-- Empty Search State -->

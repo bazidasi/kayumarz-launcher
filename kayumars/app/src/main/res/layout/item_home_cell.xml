@@ -68,11 +68,11 @@
                 android:minWidth="@dimen/ios_notif_badge_size"
                 android:background="@drawable/bg_badge_red"
                 android:gravity="center"
-                android:paddingStart="4dp"
-                android:paddingEnd="4dp"
+                android:paddingStart="5dp"
+                android:paddingEnd="5dp"
                 android:textColor="#FFFFFF"
-                android:textSize="10sp"
-                android:textStyle="bold"
+                android:textSize="11sp"
+                android:fontFamily="sans-serif-medium"
                 android:visibility="gone" />
 
             <!-- Bottom-End Work Profile Briefcase Badge (14dp) -->
@@ -120,10 +120,10 @@
                 android:shadowColor="@color/home_label_shadow"
                 android:shadowDx="0"
                 android:shadowDy="1"
-                android:shadowRadius="4"
+                android:shadowRadius="3"
                 android:textColor="@color/home_label_fg"
                 android:textSize="@dimen/text_icon_label"
-                android:textStyle="bold" />
+                android:fontFamily="sans-serif-medium" />
         </LinearLayout>
     </LinearLayout>
 </FrameLayout>

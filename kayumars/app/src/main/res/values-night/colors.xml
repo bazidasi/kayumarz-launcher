@@ -26,7 +26,7 @@
     <color name="search_pill_home_bg">#661C1C1E</color>
     <color name="search_pill_home_fg">#E6FFFFFF</color>
     <color name="page_dot_active">#FFFFFFFF</color>
-    <color name="page_dot_inactive">#66FFFFFF</color>
+    <color name="page_dot_inactive">#4DFFFFFF</color>
     <color name="scrim_dim_60">#99000000</color>
     <color name="work_badge_bg">#1C1C1E</color>
     <color name="work_badge_fg">#0A84FF</color>
@@ -42,6 +42,10 @@
     <color name="spotlight_card_bg">#CC1C1C1E</color>
 
     <!-- iOS control tokens -->
+    <color name="label_tertiary">#4DEBEBF5</color>
+    <color name="row_pressed">#2C2C2E</color>
+    <color name="thumb_shadow">#40000000</color>
+    <color name="thumb_stroke">#1AFFFFFF</color>
     <color name="switch_track_off">#39393D</color>
     <color name="switch_thumb">#FFFFFF</color>
     <color name="slider_track">#3A3A3C</color>

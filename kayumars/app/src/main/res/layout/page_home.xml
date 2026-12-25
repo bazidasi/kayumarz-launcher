@@ -44,7 +44,7 @@
                 android:text="@string/set_home_prompt"
                 android:textColor="@color/label_primary"
                 android:textSize="@dimen/text_footnote"
-                android:textStyle="bold" />
+                android:fontFamily="sans-serif-medium" />
 
             <ImageView
                 android:id="@+id/btn_dismiss_home_prompt"

@@ -11,16 +11,16 @@
         android:layout_height="wrap_content"
         android:paddingStart="@dimen/spacing_16"
         android:paddingEnd="@dimen/spacing_16"
-        android:paddingBottom="6dp"
-        android:textAllCaps="true"
+        android:paddingBottom="7dp"
         android:textColor="@color/label_secondary"
         android:textSize="@dimen/text_footnote"
-        android:textStyle="bold" />
+        android:fontFamily="sans-serif-medium" />
 
     <LinearLayout
         android:id="@+id/settings_section_card"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:background="@drawable/bg_settings_card"
+        android:clipToOutline="true"
         android:orientation="vertical" />
 </LinearLayout>

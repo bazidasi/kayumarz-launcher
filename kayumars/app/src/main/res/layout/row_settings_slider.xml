@@ -8,6 +8,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="vertical"
+        android:background="@drawable/bg_ios_row_press"
         android:paddingStart="@dimen/spacing_16"
         android:paddingEnd="@dimen/spacing_16"
         android:paddingTop="10dp"
@@ -30,7 +31,7 @@
             android:progressDrawable="@drawable/seekbar_track"
             android:splitTrack="false"
             android:thumb="@drawable/seekbar_thumb"
-            android:thumbOffset="8dp" />
+            android:thumbOffset="10dp" />
     </LinearLayout>
 
     <View

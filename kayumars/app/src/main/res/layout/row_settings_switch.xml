@@ -10,10 +10,11 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:minHeight="@dimen/ios_settings_row_height"
+        android:background="@drawable/bg_ios_row_press"
         android:gravity="center_vertical"
         android:orientation="horizontal"
         android:paddingStart="@dimen/spacing_16"
-        android:paddingEnd="@dimen/spacing_12"
+        android:paddingEnd="@dimen/spacing_16"
         android:paddingTop="8dp"
         android:paddingBottom="8dp">
 
@@ -41,8 +42,8 @@
 
         <androidx.appcompat.widget.SwitchCompat
             android:id="@+id/settings_switch_toggle"
-            android:layout_width="46dp"
-            android:layout_height="28dp"
+            android:layout_width="51dp"
+            android:layout_height="31dp"
             android:layout_marginStart="@dimen/spacing_8"
             android:splitTrack="false"
             android:thumb="@drawable/bg_ios_switch_thumb"

@@ -799,8 +799,8 @@ override fun onResume() {
 
     private fun rebuildPageDots() {
         binding.pageDotsRow.removeAllViews()
-        val dotSize = MotionSpec.dp(this, 6f).roundToInt()
-        val margin = MotionSpec.dp(this, 4f).roundToInt()
+        val dotSize = MotionSpec.dp(this, 7f).roundToInt()
+        val margin = MotionSpec.dp(this, 3f).roundToInt()
         virtualPages.indices.forEach { i ->
             val dot = View(this).apply {
                 layoutParams = LinearLayout.LayoutParams(dotSize, dotSize).apply { setMargins(margin, 0, margin, 0) }
@@ -809,8 +809,8 @@ override fun onResume() {
                 backgroundTintList = android.content.res.ColorStateList.valueOf(
                     getColor(if (active) R.color.page_dot_active else R.color.page_dot_inactive)
                 )
-                scaleX = if (active) 1.25f else 0.9f
-                scaleY = if (active) 1.25f else 0.9f
+                scaleX = if (active) 1f else 0.86f
+                scaleY = if (active) 1f else 0.86f
                 contentDescription = getString(R.string.page_indicator_desc, i + 1, virtualPages.size)
                 setOnClickListener { snapToVirtualPage(i, 0f) }
             }
@@ -1398,8 +1398,8 @@ override fun onResume() {
         dots.removeAllViews()
         if (totalPages > 1) {
             binding.cardFolder.folderPagerBar.visibility = View.VISIBLE
-            val dotSize = MotionSpec.dp(this, 6f).roundToInt()
-            val margin = MotionSpec.dp(this, 4f).roundToInt()
+            val dotSize = MotionSpec.dp(this, 7f).roundToInt()
+            val margin = MotionSpec.dp(this, 3f).roundToInt()
             for (p in 0 until totalPages) {
                 val active = p == openFolderPage
                 dots.addView(View(this).apply {
@@ -1408,8 +1408,8 @@ override fun onResume() {
                     backgroundTintList = android.content.res.ColorStateList.valueOf(
                         getColor(if (active) R.color.page_dot_active else R.color.page_dot_inactive)
                     )
-                    scaleX = if (active) 1.25f else 0.9f
-                    scaleY = if (active) 1.25f else 0.9f
+                    scaleX = if (active) 1f else 0.86f
+                    scaleY = if (active) 1f else 0.86f
                     contentDescription = getString(R.string.page_indicator_desc, p + 1, totalPages)
                     setOnClickListener { openFolderPage = p; refreshOpenFolderGrid() }
                 })
@@ -1466,6 +1466,7 @@ override fun onResume() {
         binding.menuContext.menuAppTitle.text = app.label
         binding.menuContext.menuShortcutsContainer.removeAllViews()
         binding.menuContext.menuActionsContainer.removeAllViews()
+        binding.menuContext.menuGroupDivider.visibility = View.GONE
 
         AppMetadataHelper.queryShortcuts(this, app.pkg, 4).forEach { sc ->
             addContextMenuRow(binding.menuContext.menuShortcutsContainer, sc.label, sc.icon, 0, false) {
@@ -1473,6 +1474,9 @@ override fun onResume() {
                 if (AppMetadataHelper.launchShortcut(this, sc)) Core.logLaunch(app.pkg, System.currentTimeMillis())
                 else launchAppWithFeedback(anchorView, app.pkg, false)
             }
+        }
+        if (binding.menuContext.menuShortcutsContainer.childCount > 0) {
+            binding.menuContext.menuGroupDivider.visibility = View.VISIBLE
         }
         addContextMenuRow(binding.menuContext.menuActionsContainer, getString(R.string.open_app), null, R.drawable.ic_glyph_open, false) {
             dismissIosContextMenu(); launchAppWithFeedback(anchorView, app.pkg, false)
@@ -1556,22 +1560,32 @@ override fun onResume() {
         destructive: Boolean,
         onClick: () -> Unit
     ) {
+        if (parent.childCount > 0) {
+            parent.addView(View(this).apply {
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    resources.getDimensionPixelSize(R.dimen.ios_hairline).coerceAtLeast(1)
+                )
+                setBackgroundColor(getColor(R.color.separator))
+            })
+        }
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             minimumHeight = resources.getDimensionPixelSize(R.dimen.ios_menu_row_height)
+            setBackgroundResource(R.drawable.bg_ios_row_press)
             val padH = MotionSpec.dp(this@MainActivity, 16f).roundToInt()
             setPadding(padH, 6, padH, 6)
             setOnClickListener { onClick() }
         }
         val tv = TextView(this).apply {
             text = title
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f)
             setTextColor(getColor(if (destructive) R.color.system_red else R.color.label_primary))
         }
         row.addView(tv, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         if (customIcon != null || glyphRes != 0) {
-            val sz = MotionSpec.dp(this, 18f).roundToInt()
+            val sz = MotionSpec.dp(this, 20f).roundToInt()
             val iv = ImageView(this).apply {
                 layoutParams = LinearLayout.LayoutParams(sz, sz)
                 if (customIcon != null) setImageDrawable(customIcon)
@@ -1583,13 +1597,6 @@ override fun onResume() {
             row.addView(iv)
         }
         parent.addView(row)
-        parent.addView(View(this).apply {
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                resources.getDimensionPixelSize(R.dimen.ios_hairline).coerceAtLeast(1)
-            )
-            setBackgroundColor(getColor(R.color.separator))
-        })
     }
 
     private fun dismissIosContextMenu() {
@@ -1912,7 +1919,7 @@ override fun onResume() {
                     text = timeFmt.format(Date())
                     textSize = 34f
                     setTextColor(getColor(R.color.label_primary))
-                    setTypeface(typeface, Typeface.BOLD)
+                    typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
                     clockBindings.add(this to timeFmt)
                 })
                 ll.addView(TextView(this).apply {
@@ -1927,7 +1934,7 @@ override fun onResume() {
                 val ll = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
                 ll.addView(TextView(this).apply {
                     setText(R.string.widget_suggestions_title)
-                    textSize = 13f; setTextColor(getColor(R.color.label_secondary)); setTypeface(typeface, Typeface.BOLD)
+                    textSize = 13f; setTextColor(getColor(R.color.label_secondary)); typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
                 })
                 val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
                 fetchTopAppsFromCoreOrFallback(4).forEach { a ->
@@ -1951,7 +1958,7 @@ override fun onResume() {
                 val ll = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
                 ll.addView(TextView(this).apply {
                     setText(R.string.widget_status_title)
-                    textSize = 16f; setTextColor(getColor(R.color.label_primary)); setTypeface(typeface, Typeface.BOLD)
+                    textSize = 16f; setTextColor(getColor(R.color.label_primary)); typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
                 })
                 ll.addView(TextView(this).apply {
                     text = "${getString(R.string.widget_status_body)} · ${allApps.size} apps"
@@ -1979,6 +1986,7 @@ override fun onResume() {
         binding.menuContext.menuAppTitle.text = w.label
         binding.menuContext.menuShortcutsContainer.removeAllViews()
         binding.menuContext.menuActionsContainer.removeAllViews()
+        binding.menuContext.menuGroupDivider.visibility = View.GONE
 
         fun choose(span: String) {
             dismissIosContextMenu()
@@ -2041,12 +2049,12 @@ override fun onResume() {
     private fun addPickerOptionRow(title: String, sub: String, onClick: () -> Unit) {
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundResource(R.drawable.bg_settings_card)
+            setBackgroundResource(R.drawable.bg_settings_card_press)
             val pad = MotionSpec.dp(this@MainActivity, 14f).roundToInt()
             setPadding(pad, pad, pad, pad)
             setOnClickListener { closeWidgetPicker(); onClick() }
         }
-        row.addView(TextView(this).apply { text = title; textSize = 16f; setTextColor(getColor(R.color.label_primary)); setTypeface(typeface, Typeface.BOLD) })
+        row.addView(TextView(this).apply { text = title; textSize = 16f; setTextColor(getColor(R.color.label_primary)); typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL) })
         row.addView(TextView(this).apply { text = sub; textSize = 12f; setTextColor(getColor(R.color.label_secondary)) })
         binding.sheetWidgetPicker.widgetPickerList.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
             bottomMargin = MotionSpec.dp(this@MainActivity, 8f).roundToInt()

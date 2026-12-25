@@ -59,7 +59,7 @@
                 android:text="@string/add_page_label"
                 android:textColor="@color/label_primary"
                 android:textSize="@dimen/text_footnote"
-                android:textStyle="bold"
+                android:fontFamily="sans-serif-medium"
                 android:contentDescription="@string/add_page_label" />
 
             <TextView
@@ -75,7 +75,7 @@
                 android:text="@string/remove_page_label"
                 android:textColor="@color/system_red"
                 android:textSize="@dimen/text_footnote"
-                android:textStyle="bold"
+                android:fontFamily="sans-serif-medium"
                 android:visibility="gone"
                 android:contentDescription="@string/remove_page_label" />
 
@@ -96,7 +96,7 @@
                 android:text="@string/done"
                 android:textColor="@color/system_blue"
                 android:textSize="@dimen/text_subhead"
-                android:textStyle="bold"
+                android:fontFamily="sans-serif-medium"
                 android:contentDescription="@string/done" />
         </LinearLayout>
 
@@ -113,7 +113,7 @@
         <LinearLayout
             android:id="@+id/page_dots_row"
             android:layout_width="wrap_content"
-            android:layout_height="22dp"
+            android:layout_height="20dp"
             android:layout_gravity="center_horizontal"
             android:gravity="center"
             android:orientation="horizontal"
@@ -126,19 +126,19 @@
             android:layout_width="wrap_content"
             android:layout_height="32dp"
             android:layout_gravity="center_horizontal"
-            android:layout_marginTop="2dp"
+            android:layout_marginTop="0dp"
             android:layout_marginBottom="@dimen/spacing_8"
             android:background="@drawable/bg_search_pill_home"
             android:gravity="center"
-            android:minWidth="104dp"
+            android:minWidth="100dp"
             android:orientation="horizontal"
             android:paddingStart="@dimen/spacing_12"
             android:paddingEnd="@dimen/spacing_12"
             android:contentDescription="@string/search_hint">
 
             <ImageView
-                android:layout_width="14dp"
-                android:layout_height="14dp"
+                android:layout_width="13dp"
+                android:layout_height="13dp"
                 android:src="@drawable/ic_glyph_search"
                 android:tint="@color/search_pill_home_fg"
                 android:contentDescription="@null" />
@@ -150,7 +150,7 @@
                 android:text="@string/search_pill_label"
                 android:textColor="@color/search_pill_home_fg"
                 android:textSize="@dimen/text_footnote"
-                android:textStyle="bold" />
+                android:fontFamily="sans-serif-medium" />
         </LinearLayout>
 
         <!-- Persistent Frosted iOS Dock -->

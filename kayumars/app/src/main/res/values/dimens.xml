@@ -12,8 +12,8 @@
     <dimen name="ios_icon_corner">13.5dp</dimen>
     <dimen name="ios_radius_card">16dp</dimen>
     <dimen name="ios_radius_dock">32dp</dimen>
-    <dimen name="ios_radius_search">12dp</dimen>
-    <dimen name="ios_radius_menu">14dp</dimen>
+    <dimen name="ios_radius_search">10dp</dimen>
+    <dimen name="ios_radius_menu">16dp</dimen>
     <dimen name="ios_radius_sheet">24dp</dimen>
     <dimen name="ios_hairline">0.5dp</dimen>
 
@@ -24,14 +24,14 @@
     <dimen name="ios_dock_height_half">44dp</dimen>
     <dimen name="ios_dock_margin_horizontal">8dp</dimen>
     <dimen name="ios_dock_margin_bottom">8dp</dimen>
-    <dimen name="ios_page_dot_size">5dp</dimen>
+    <dimen name="ios_page_dot_size">7dp</dimen>
     <dimen name="ios_minus_badge_size">22dp</dimen>
     <dimen name="ios_notif_badge_size">18dp</dimen>
     <dimen name="ios_work_badge_size">14dp</dimen>
     <dimen name="ios_folder_mini_icon">18dp</dimen>
 
     <!-- iOS Spotlight, Context Menu & Rows -->
-    <dimen name="ios_search_field_height">48dp</dimen>
+    <dimen name="ios_search_field_height">38dp</dimen>
     <dimen name="ios_spotlight_top_hit_height">72dp</dimen>
     <dimen name="ios_list_row_height">56dp</dimen>
     <dimen name="ios_settings_row_height">44dp</dimen>
@@ -57,8 +57,8 @@
     <dimen name="radius_sheet">24dp</dimen>
     <dimen name="radius_card">16dp</dimen>
     <dimen name="radius_icon">13.5dp</dimen>
-    <dimen name="search_bar_height">48dp</dimen>
-    <dimen name="search_bar_radius">12dp</dimen>
+    <dimen name="search_bar_height">38dp</dimen>
+    <dimen name="search_bar_radius">10dp</dimen>
     <dimen name="search_bar_margin_horizontal">16dp</dimen>
     <dimen name="search_bar_margin_top">12dp</dimen>
     <dimen name="search_bar_stroke">0.5dp</dimen>

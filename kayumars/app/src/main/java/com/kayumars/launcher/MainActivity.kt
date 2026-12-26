@@ -976,9 +976,9 @@ override fun onResume() {
             if (spec.type != PageSpec.TYPE_HOME) return@forEach
             val grid = spec.view?.findViewById<GridLayout>(R.id.home_grid_layout) ?: return@forEach
             if (grid.height <= 0 || grid.childCount == 0) return@forEach
-            // Size rows from the configured row count so exactly gridRows fit.
-            // No dp cap: the user's row choice must win (fewer rows = taller cells).
-            val cellH = grid.height / gridRows.coerceAtLeast(1)
+            // Size rows so exactly the 6 home rows fit (see getPageCapacity).
+            // No dp cap: fewer rows would mean taller cells.
+            val cellH = grid.height / 6
             for (i in 0 until grid.childCount) {
                 val child = grid.getChildAt(i)
                 val lp = child.layoutParams as? GridLayout.LayoutParams ?: continue

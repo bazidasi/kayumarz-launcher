@@ -3,6 +3,17 @@
 > **"Fast by doing less, fast by Rust."**  
 > An ultra-minimalist, zero-garbage-collection Android home launcher driven by a high-performance Rust core and a thin Kotlin shell.
 
+## Screenshots
+
+> Design previews rendered from the actual layout specs, dimensions and colors in code — device screenshots will replace these after on-device testing.
+
+![Kayumars design preview: home, Spotlight and settings](docs/screenshots/design-preview.png)
+
+![Before and after: Material 3 specs vs iOS-polish wave 1](docs/screenshots/before-after-ios-polish.png)
+
+![Kayumarz brand board](docs/screenshots/brand-board.png)
+
+
 ---
 
 ## ⚡ Performance Budget Results
